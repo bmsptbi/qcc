@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\AssessmentPeriod;
+use App\Models\AssessmentStageFeedback;
 use App\Models\Circle;
 use App\Models\CriteriaCategory;
 use App\Models\User;
@@ -46,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
                     ->where('status', 'under_assessment')
                     ->update(['status' => 'evaluating']);
             }
+
+            AssessmentStageFeedback::ensureTableAndMigrateLegacyFeedback();
         } catch (\Throwable $e) {
             // Abaikan jika database belum siap / koneksi offline
         }

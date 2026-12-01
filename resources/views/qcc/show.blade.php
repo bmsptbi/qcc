@@ -622,6 +622,104 @@
                         </div>
                     @endif
 
+                    @php
+                        $stageFeedbackEntries = [];
+                        $handledJudgeIds = [];
+                        foreach ($stageJudges as $idx => $judge) {
+                            $fb = $stageData['judge_feedback'][$judge->id] ?? null;
+                            $handledJudgeIds[] = $judge->id;
+                            $strengthText = trim((string) ($fb['strengths'] ?? ''));
+                            $improvementText = trim((string) ($fb['improvements'] ?? ''));
+                            if ($strengthText !== '' || $improvementText !== '') {
+                                $stageFeedbackEntries[] = [
+                                    'anon_label' => 'Juri ' . ($idx + 1),
+                                    'real_name' => $judge->name ?? ('Juri ' . ($idx + 1)),
+                                    'status' => $fb['status'] ?? 'draft',
+                                    'strengths' => $strengthText,
+                                    'improvements' => $improvementText,
+                                ];
+                            }
+                        }
+                        foreach (($stageData['judge_feedback'] ?? []) as $jId => $fb) {
+                            if (in_array($jId, $handledJudgeIds, true)) {
+                                continue;
+                            }
+                            $strengthText = trim((string) ($fb['strengths'] ?? ''));
+                            $improvementText = trim((string) ($fb['improvements'] ?? ''));
+                            if ($strengthText !== '' || $improvementText !== '') {
+                                $stageFeedbackEntries[] = [
+                                    'anon_label' => 'Juri Draft',
+                                    'real_name' => $fb['judge']->name ?? 'Juri Draft',
+                                    'status' => $fb['status'] ?? 'draft',
+                                    'strengths' => $strengthText,
+                                    'improvements' => $improvementText,
+                                ];
+                            }
+                        }
+                    @endphp
+
+                    @if(count($stageFeedbackEntries) > 0)
+                        <div class="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-3.5">
+                            <div class="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-2.5">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-7 h-7 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-900">
+                                            Catatan & Saran Evaluator (Juri) &mdash; {{ $cat->name }}
+                                        </h4>
+                                    </div>
+                                </div>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                                    {{ count($stageFeedbackEntries) }} Catatan Juri
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-1 {{ count($stageFeedbackEntries) > 1 ? 'lg:grid-cols-2' : '' }} gap-3">
+                                @foreach($stageFeedbackEntries as $entry)
+                                    <div class="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold">
+                                                <span>⚖️</span>
+                                                <span class="judge-anon-name {{ $isJudgeUnlocked ? 'hidden' : '' }}">{{ $entry['anon_label'] }}</span>
+                                                <span class="judge-real-name {{ $isJudgeUnlocked ? '' : 'hidden' }}">{{ $entry['real_name'] }}</span>
+                                            </div>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $entry['status'] === 'submitted' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
+                                                {{ $entry['status'] === 'submitted' ? 'Final' : 'Draft' }}
+                                            </span>
+                                        </div>
+
+                                        @if($entry['strengths'] !== '')
+                                            <div class="rounded-xl bg-white border border-emerald-200/70 p-2.5 space-y-1">
+                                                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">
+                                                    1. Kelebihan & Nilai Unggul Circle (Strengths)
+                                                </span>
+                                                <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">{{ $entry['strengths'] }}</p>
+                                            </div>
+                                        @endif
+
+                                        @if($entry['improvements'] !== '')
+                                            <div class="rounded-xl bg-white border border-amber-200/70 p-2.5 space-y-1">
+                                                <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                                                    2. Area Perbaikan & Rekomendasi (Opportunities for Improvement)
+                                                </span>
+                                                <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">{{ $entry['improvements'] }}</p>
+                                            </div>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @elseif($hasJudges)
+                        <div class="px-4 py-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-[11px] text-slate-500 flex items-center gap-2">
+                            <span>💬</span>
+                            <span>Belum ada catatan & saran evaluator untuk tahap <strong>{{ $cat->name }}</strong>.</span>
+                        </div>
+                    @endif
+
                 </div>
             @endforeach
         </div>

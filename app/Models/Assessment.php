@@ -53,4 +53,9 @@ class Assessment extends Model
     {
         return $this->hasMany(AssessmentScore::class);
     }
+
+    public function stageFeedbacks(): HasMany
+    {
+        return $this->hasMany(AssessmentStageFeedback::class);
+    }
 }

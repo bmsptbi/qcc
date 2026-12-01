@@ -341,36 +341,46 @@
                             </div>
                         @endforeach
                     </div>
+
+                    <!-- Stage-Specific Feedback & General Comments -->
+                    @php
+                        $stageFeedback = isset($existingStageFeedbacks) ? $existingStageFeedbacks->get($cat->id) : null;
+                    @endphp
+                    <div class="px-3 pb-3 sm:px-4 sm:pb-4">
+                        <div class="bg-slate-50/80 rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 space-y-3">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <h3 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                                    <svg class="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
+                                    </svg>
+                                    <span>Catatan & Saran Evaluator (Juri)</span>
+                                </h3>
+                                <span class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-100 text-indigo-700">
+                                    {{ $cat->name }}
+                                </span>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                    1. Kelebihan & Nilai Unggul Circle (Strengths)
+                                </label>
+                                <textarea name="stage_feedbacks[{{ $cat->id }}][strengths]" rows="3"
+                                    placeholder="Tuliskan keunggulan inovasi, penguasaan metodologi, atau kerjasama tim pada tahap {{ $cat->name }}..."
+                                    class="w-full p-3 bg-white rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">{{ old("stage_feedbacks.{$cat->id}.strengths", $stageFeedback?->feedback_strengths ?? '') }}</textarea>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                                    2. Area Perbaikan & Rekomendasi (Opportunities for Improvement)
+                                </label>
+                                <textarea name="stage_feedbacks[{{ $cat->id }}][improvements]" rows="3"
+                                    placeholder="Tuliskan masukan untuk peningkatan standarisasi, analisis risiko, atau langkah perbaikan berikutnya pada tahap {{ $cat->name }}..."
+                                    class="w-full p-3 bg-white rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">{{ old("stage_feedbacks.{$cat->id}.improvements", $stageFeedback?->feedback_improvements ?? '') }}</textarea>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             @endforeach
-        </div>
-
-        <!-- Feedback & General Comments -->
-        <div class="bg-white rounded-3xl p-4 sm:p-6 border border-slate-200/90 shadow-xs mt-6 space-y-4">
-            <h2 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
-                </svg>
-                Catatan & Saran Evaluator (Juri)
-            </h2>
-
-            <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    1. Kelebihan & Nilai Unggul Circle (Strengths)
-                </label>
-                <textarea name="feedback_strengths" rows="3" 
-                    placeholder="Tuliskan keunggulan inovasi, penguasaan metodologi, atau kerjasama tim yang sangat baik..."
-                    class="w-full p-3 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">{{ old('feedback_strengths', $existingAssessment?->feedback_strengths ?? '') }}</textarea>
-            </div>
-
-            <div>
-                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    2. Area Perbaikan & Rekomendasi (Opportunities for Improvement)
-                </label>
-                <textarea name="feedback_improvements" rows="3" 
-                    placeholder="Tuliskan masukan untuk peningkatan standarisasi, analisis risiko, atau langkah perbaikan berikutnya..."
-                    class="w-full p-3 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500">{{ old('feedback_improvements', $existingAssessment?->feedback_improvements ?? '') }}</textarea>
-            </div>
         </div>
 
         <!-- Floating Toast Warning for Score Validation -->

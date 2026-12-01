@@ -37,6 +37,11 @@ class CriteriaCategory extends Model
         return $this->hasMany(AssessmentCriterion::class);
     }
 
+    public function stageFeedbacks(): HasMany
+    {
+        return $this->hasMany(AssessmentStageFeedback::class);
+    }
+
     /**
      * Hitung bobot proporsional untuk butir yang bobotnya dikosongkan (blank / null)
      * Bobot ini adalah bobot terhadap parent (kategori/tahap) dengan basis 100%

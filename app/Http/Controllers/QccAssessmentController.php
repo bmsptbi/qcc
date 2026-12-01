@@ -7,6 +7,7 @@ use App\Models\Assessment;
 use App\Models\AssessmentCriterion;
 use App\Models\AssessmentPeriod;
 use App\Models\AssessmentScore;
+use App\Models\AssessmentStageFeedback;
 use App\Models\Circle;
 use App\Models\CircleCategory;
 use App\Models\CriteriaCategory;
@@ -214,6 +215,7 @@ class QccAssessmentController extends Controller
             'members',
             'assessments.judge.department',
             'assessments.scores.criterion.category',
+            'assessments.stageFeedbacks',
         ]);
 
         $currentJudgeId = session('active_judge_id', User::role('judge')->first()?->id);
@@ -344,7 +346,7 @@ class QccAssessmentController extends Controller
 
         // Ambil data penilaian yang sudah pernah diisi oleh juri aktif
         $existingAssessment = $currentJudge
-            ? Assessment::with('scores')
+            ? Assessment::with(['scores', 'stageFeedbacks'])
                 ->where('circle_id', $circle->id)
                 ->where('judge_id', $currentJudge->id)
                 ->first()
@@ -352,6 +354,10 @@ class QccAssessmentController extends Controller
 
         $existingScores = $existingAssessment
             ? $existingAssessment->scores->keyBy('assessment_criterion_id')
+            : collect();
+
+        $existingStageFeedbacks = $existingAssessment
+            ? $existingAssessment->stageFeedbacks->keyBy('criteria_category_id')
             : collect();
 
         // Cek apakah juri aktif sudah pernah menilai circle & tahap ini
@@ -392,6 +398,7 @@ class QccAssessmentController extends Controller
             'categoriesMeta',
             'existingAssessment',
             'existingScores',
+            'existingStageFeedbacks',
             'allJudges',
             'activeCategoryId',
             'isStageLocked',
@@ -522,11 +529,67 @@ class QccAssessmentController extends Controller
 
         $averageRawScore = $countScored > 0 ? ($totalScoreRaw / $countScored) : 0;
 
+        // Simpan Catatan & Saran Evaluator per tahap penilaian
+        $stageFeedbacksInput = $request->input('stage_feedbacks', []);
+        $lockedCategoryId = $request->filled('category_id') ? (int) $request->input('category_id') : null;
+        $validCategoryIds = CriteriaCategory::pluck('id')->all();
+
+        $circleYear = (int) ($circle->year ?? 2026);
+        $stageOneCategoryId = CriteriaCategory::where('year', $circleYear)
+            ->orderBy('display_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->value('id')
+            ?? CriteriaCategory::orderBy('display_order', 'asc')->orderBy('id', 'asc')->value('id');
+
+        $legacyStrengths = $assessment->feedback_strengths;
+        $legacyImprovements = $assessment->feedback_improvements;
+
+        if (is_array($stageFeedbacksInput)) {
+            foreach ($stageFeedbacksInput as $catId => $fbData) {
+                $catId = (int) $catId;
+                if (! in_array($catId, $validCategoryIds, true)) {
+                    continue;
+                }
+                if ($lockedCategoryId !== null && $catId !== $lockedCategoryId) {
+                    continue;
+                }
+
+                $strengths = is_array($fbData) && trim((string) ($fbData['strengths'] ?? '')) !== ''
+                    ? trim((string) $fbData['strengths'])
+                    : null;
+                $improvements = is_array($fbData) && trim((string) ($fbData['improvements'] ?? '')) !== ''
+                    ? trim((string) $fbData['improvements'])
+                    : null;
+
+                if ($strengths === null && $improvements === null) {
+                    AssessmentStageFeedback::where('assessment_id', $assessment->id)
+                        ->where('criteria_category_id', $catId)
+                        ->delete();
+                } else {
+                    AssessmentStageFeedback::updateOrCreate(
+                        [
+                            'assessment_id' => $assessment->id,
+                            'criteria_category_id' => $catId,
+                        ],
+                        [
+                            'feedback_strengths' => $strengths,
+                            'feedback_improvements' => $improvements,
+                        ]
+                    );
+                }
+
+                if ($stageOneCategoryId && $catId === (int) $stageOneCategoryId) {
+                    $legacyStrengths = $strengths;
+                    $legacyImprovements = $improvements;
+                }
+            }
+        }
+
         $assessment->update([
             'total_score' => round($averageRawScore, 2),
             'weighted_score' => round($totalWeightedScore, 2),
-            'feedback_strengths' => $request->input('feedback_strengths', $assessment->feedback_strengths),
-            'feedback_improvements' => $request->input('feedback_improvements', $assessment->feedback_improvements),
+            'feedback_strengths' => $legacyStrengths,
+            'feedback_improvements' => $legacyImprovements,
             'status' => $isSubmit ? 'submitted' : 'draft',
             'submitted_at' => $isSubmit ? now() : $assessment->submitted_at,
         ]);
@@ -654,7 +717,7 @@ class QccAssessmentController extends Controller
     public function buildAssessmentMatrix(Circle $circle, $categories): array
     {
         $assessments = $circle->assessments()
-            ->with(['judge.department', 'scores.criterion'])
+            ->with(['judge.department', 'scores.criterion', 'stageFeedbacks'])
             ->get();
 
         $allEvaluatingJudges = $assessments->map(fn ($a) => $a->judge)->filter()->unique('id')->values();
@@ -714,10 +777,30 @@ class QccAssessmentController extends Controller
                 if ($evaluatedRelWeightSum > 0) {
                     $judgeStageScore = $weightedSum / $evaluatedRelWeightSum;
                     $judgeStageScores[$judge->id] = round($judgeStageScore, 2);
+                    $stageFb = $judgeAss->stageFeedbacks->firstWhere('criteria_category_id', $cat->id);
                     $judgeFeedback[$judge->id] = [
+                        'judge' => $judge,
                         'status' => $judgeAss->status,
-                        'strengths' => $judgeAss->feedback_strengths,
-                        'improvements' => $judgeAss->feedback_improvements,
+                        'strengths' => $stageFb?->feedback_strengths,
+                        'improvements' => $stageFb?->feedback_improvements,
+                    ];
+                }
+            }
+
+            // Sertakan pula juri yang baru mengisi Catatan & Saran draft pada tahap ini walau belum mengisi skor butir
+            foreach ($assessments as $ass) {
+                $judge = $ass->judge;
+                if (! $judge || isset($judgeFeedback[$judge->id])) {
+                    continue;
+                }
+
+                $stageFb = $ass->stageFeedbacks->firstWhere('criteria_category_id', $cat->id);
+                if ($stageFb && (trim((string) $stageFb->feedback_strengths) !== '' || trim((string) $stageFb->feedback_improvements) !== '')) {
+                    $judgeFeedback[$judge->id] = [
+                        'judge' => $judge,
+                        'status' => $ass->status,
+                        'strengths' => $stageFb->feedback_strengths,
+                        'improvements' => $stageFb->feedback_improvements,
                     ];
                 }
             }
@@ -1048,6 +1131,27 @@ class QccAssessmentController extends Controller
                     fputcsv($handle, $critRow);
                 }
 
+                // Catatan & Saran Evaluator untuk tahap ini
+                $nonEmptyFeedbacks = [];
+                foreach ($stageJudges as $idx => $judge) {
+                    $fb = $stageData['judge_feedback'][$judge->id] ?? null;
+                    if ($fb && (trim((string) ($fb['strengths'] ?? '')) !== '' || trim((string) ($fb['improvements'] ?? '')) !== '')) {
+                        $nonEmptyFeedbacks[] = [
+                            'label' => $showRealNames ? $judge->name : ('Juri '.($idx + 1)),
+                            'strengths' => $fb['strengths'] ?? '',
+                            'improvements' => $fb['improvements'] ?? '',
+                        ];
+                    }
+                }
+
+                if (! empty($nonEmptyFeedbacks)) {
+                    fputcsv($handle, []);
+                    fputcsv($handle, ['Catatan & Saran Evaluator - '.$cat->name, 'Kelebihan & Nilai Unggul (Strengths)', 'Area Perbaikan & Rekomendasi (Opportunities for Improvement)']);
+                    foreach ($nonEmptyFeedbacks as $fbRow) {
+                        fputcsv($handle, [$fbRow['label'], $fbRow['strengths'], $fbRow['improvements']]);
+                    }
+                }
+
                 // Empty space between stages
                 fputcsv($handle, []);
                 fputcsv($handle, []);
@@ -1185,8 +1289,11 @@ class QccAssessmentController extends Controller
                     AssessmentScore::where('assessment_id', $ass->id)
                         ->whereIn('assessment_criterion_id', $criteriaIds)
                         ->delete();
+                    AssessmentStageFeedback::where('assessment_id', $ass->id)
+                        ->where('criteria_category_id', $category->id)
+                        ->delete();
 
-                    if ($ass->scores()->count() === 0) {
+                    if ($ass->scores()->count() === 0 && $ass->stageFeedbacks()->count() === 0) {
                         $ass->delete();
                     } else {
                         $this->recalculateSingleAssessment($ass);
@@ -1209,8 +1316,11 @@ class QccAssessmentController extends Controller
                     AssessmentScore::where('assessment_id', $ass->id)
                         ->whereIn('assessment_criterion_id', $criteriaIds)
                         ->delete();
+                    AssessmentStageFeedback::where('assessment_id', $ass->id)
+                        ->where('criteria_category_id', $category->id)
+                        ->delete();
 
-                    if ($ass->scores()->count() === 0) {
+                    if ($ass->scores()->count() === 0 && $ass->stageFeedbacks()->count() === 0) {
                         $ass->delete();
                     } else {
                         $this->recalculateSingleAssessment($ass);
