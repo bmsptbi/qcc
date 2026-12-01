@@ -87,12 +87,14 @@
                     </div>
 
                     <div class="flex items-center gap-1 flex-shrink-0">
-                        <button type="button" onclick="openJudgeModal()" class="px-2 py-1 rounded-lg {{ ! $currentJudge ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 font-black animate-pulse' : 'bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold' }} text-[10px] transition flex items-center gap-0.5 shadow-xs">
-                            <svg class="w-3 h-3 {{ ! $currentJudge ? 'text-slate-900' : 'text-amber-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
-                            </svg>
-                            <span>{{ $currentJudge ? 'Ganti' : 'Pilih' }}</span>
-                        </button>
+                        @if(! $currentJudge)
+                            <button type="button" onclick="openJudgeModal()" class="px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black animate-pulse text-[10px] transition flex items-center gap-0.5 shadow-xs">
+                                <svg class="w-3 h-3 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/>
+                                </svg>
+                                <span>Pilih</span>
+                            </button>
+                        @endif
 
                         @if(Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->hasRole('admin')))
                             <button type="button" onclick="openShareModal()" class="p-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] transition shadow-xs" title="Buat Link & QR Code Penilaian">
@@ -464,7 +466,8 @@
 
 </div>
 
-<!-- Modal Pilih / Ganti Juri Penilai -->
+<!-- Modal Pilih Juri Penilai (Hanya tampil jika juri belum dipilih) -->
+@if(! $currentJudge)
 <div id="judgeModal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 {{ $mustSelectJudge ? '' : 'hidden' }}">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -472,7 +475,7 @@
                 <span class="text-xl">⚖️</span>
                 <div>
                     <h3 class="text-base font-bold text-slate-900">
-                        {{ $mustSelectJudge ? 'Pilih Identitas Juri Anda' : 'Ganti Juri Penilai' }}
+                        Pilih Identitas Juri Anda
                     </h3>
                     <p class="text-[11px] text-slate-500">
                         {{ ! empty($allowedJudgeIds) ? 'Dikhususkan untuk tim juri yang ditugaskan' : 'Pilih nama Anda dari daftar dewan juri' }}
@@ -554,6 +557,7 @@
         @endif
     </div>
 </div>
+@endif
 
 <!-- Popup Konfirmasi Edit Penilaian Jika Juri Sudah Pernah Menilai -->
 @if($hasAlreadyAssessed && !request()->has('edit_confirmed') && $currentJudge)
@@ -611,16 +615,10 @@
                 <span>✏️ Ya, Edit / Perbarui Penilaian</span>
             </button>
             
-            <div class="grid grid-cols-2 gap-2">
-                <button type="button" onclick="openJudgeModalFromAssessed()" 
-                    class="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition text-center">
-                    Ganti Juri Lain
-                </button>
-                <a href="{{ route('qcc.index') }}" 
-                    class="py-2.5 px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition text-center">
-                    Ke Dashboard
-                </a>
-            </div>
+            <a href="{{ route('qcc.index') }}" 
+                class="w-full py-2.5 px-3 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs transition text-center block">
+                Ke Dashboard
+            </a>
         </div>
     </div>
 </div>
@@ -1486,13 +1484,7 @@
         window.history.replaceState({}, '', url);
     }
 
-    function openJudgeModalFromAssessed() {
-        const modal = document.getElementById('alreadyAssessedModal');
-        if (modal) modal.classList.add('hidden');
-        openJudgeModal();
-    }
-
-    // Judge Switcher Modal & Search Handlers
+    // Judge Selection Modal & Search Handlers
     function filterJudgesList() {
         const input = document.getElementById('searchJudgeInput');
         const clearBtn = document.getElementById('clearJudgeSearchBtn');
