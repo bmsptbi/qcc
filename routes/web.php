@@ -23,6 +23,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/hide-judges', [QccAssessmentController::class, 'hideJudgeNames'])->name('qcc.circles.hide-judges');
     Route::post('/circles/{circle}/delete-assessments', [QccAssessmentController::class, 'deleteAssessments'])->name('qcc.circles.delete-assessments');
     Route::post('/circles/{circle}/update-status', [QccAssessmentController::class, 'updateQuickStatus'])->name('qcc.circles.update-status');
+    Route::post('/circles/{circle}/stage-feedback', [QccAssessmentController::class, 'updateStageFeedback'])
+        ->middleware('admin')
+        ->name('qcc.circles.update-stage-feedback');
 });
 
 // Authentication Routes (Sign In / Out)

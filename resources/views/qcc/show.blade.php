@@ -623,20 +623,31 @@
                     @endif
 
                     @php
+                        $isAdminUser = Auth::check() && Auth::user()->isAdmin();
                         $stageFeedbackEntries = [];
+                        $judgesWithoutFeedback = [];
                         $handledJudgeIds = [];
                         foreach ($stageJudges as $idx => $judge) {
                             $fb = $stageData['judge_feedback'][$judge->id] ?? null;
                             $handledJudgeIds[] = $judge->id;
                             $strengthText = trim((string) ($fb['strengths'] ?? ''));
                             $improvementText = trim((string) ($fb['improvements'] ?? ''));
+                            $anonLabel = 'Juri ' . ($idx + 1);
+                            $realName = $judge->name ?? $anonLabel;
                             if ($strengthText !== '' || $improvementText !== '') {
                                 $stageFeedbackEntries[] = [
-                                    'anon_label' => 'Juri ' . ($idx + 1),
-                                    'real_name' => $judge->name ?? ('Juri ' . ($idx + 1)),
+                                    'judge_id' => $judge->id,
+                                    'anon_label' => $anonLabel,
+                                    'real_name' => $realName,
                                     'status' => $fb['status'] ?? 'draft',
                                     'strengths' => $strengthText,
                                     'improvements' => $improvementText,
+                                ];
+                            } else {
+                                $judgesWithoutFeedback[] = [
+                                    'id' => $judge->id,
+                                    'anon_label' => $anonLabel,
+                                    'real_name' => $realName,
                                 ];
                             }
                         }
@@ -648,6 +659,7 @@
                             $improvementText = trim((string) ($fb['improvements'] ?? ''));
                             if ($strengthText !== '' || $improvementText !== '') {
                                 $stageFeedbackEntries[] = [
+                                    'judge_id' => $jId,
                                     'anon_label' => 'Juri Draft',
                                     'real_name' => $fb['judge']->name ?? 'Juri Draft',
                                     'status' => $fb['status'] ?? 'draft',
@@ -673,9 +685,21 @@
                                         </h4>
                                     </div>
                                 </div>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
-                                    {{ count($stageFeedbackEntries) }} Catatan Juri
-                                </span>
+                                <div class="flex items-center gap-2">
+                                    @if($isAdminUser && count($judgesWithoutFeedback) > 0)
+                                        <button type="button"
+                                            onclick="openAddStageFeedbackModal(this)"
+                                            data-stage-id="{{ $cat->id }}"
+                                            data-stage-name="{{ $cat->name }}"
+                                            data-judges="{{ json_encode($judgesWithoutFeedback) }}"
+                                            class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition inline-flex items-center gap-1">
+                                            <span>+ Tambah Catatan</span>
+                                        </button>
+                                    @endif
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                                        {{ count($stageFeedbackEntries) }} Catatan Juri
+                                    </span>
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-1 {{ count($stageFeedbackEntries) > 1 ? 'lg:grid-cols-2' : '' }} gap-3">
@@ -687,9 +711,29 @@
                                                 <span class="judge-anon-name {{ $isJudgeUnlocked ? 'hidden' : '' }}">{{ $entry['anon_label'] }}</span>
                                                 <span class="judge-real-name {{ $isJudgeUnlocked ? '' : 'hidden' }}">{{ $entry['real_name'] }}</span>
                                             </div>
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $entry['status'] === 'submitted' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
-                                                {{ $entry['status'] === 'submitted' ? 'Final' : 'Draft' }}
-                                            </span>
+                                            <div class="flex items-center gap-1.5">
+                                                @if($isAdminUser)
+                                                    <button type="button"
+                                                        onclick="openEditStageFeedbackModal(this)"
+                                                        data-stage-id="{{ $cat->id }}"
+                                                        data-stage-name="{{ $cat->name }}"
+                                                        data-judge-id="{{ $entry['judge_id'] }}"
+                                                        data-anon-label="{{ $entry['anon_label'] }}"
+                                                        data-real-name="{{ $entry['real_name'] }}"
+                                                        data-strengths="{{ $entry['strengths'] }}"
+                                                        data-improvements="{{ $entry['improvements'] }}"
+                                                        class="px-2 py-0.5 rounded-lg bg-white hover:bg-blue-50 text-slate-600 hover:text-blue-700 border border-slate-200 hover:border-blue-300 text-[10px] font-bold transition inline-flex items-center gap-1 shadow-2xs"
+                                                        title="Edit Catatan & Saran">
+                                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                                                        </svg>
+                                                        <span>Edit</span>
+                                                    </button>
+                                                @endif
+                                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ $entry['status'] === 'submitted' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">
+                                                    {{ $entry['status'] === 'submitted' ? 'Final' : 'Draft' }}
+                                                </span>
+                                            </div>
                                         </div>
 
                                         @if($entry['strengths'] !== '')
@@ -714,9 +758,21 @@
                             </div>
                         </div>
                     @elseif($hasJudges)
-                        <div class="px-4 py-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-[11px] text-slate-500 flex items-center gap-2">
-                            <span>💬</span>
-                            <span>Belum ada catatan & saran evaluator untuk tahap <strong>{{ $cat->name }}</strong>.</span>
+                        <div class="px-4 py-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 text-[11px] text-slate-500 flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2">
+                                <span>💬</span>
+                                <span>Belum ada catatan & saran evaluator untuk tahap <strong>{{ $cat->name }}</strong>.</span>
+                            </div>
+                            @if($isAdminUser && count($judgesWithoutFeedback) > 0)
+                                <button type="button"
+                                    onclick="openAddStageFeedbackModal(this)"
+                                    data-stage-id="{{ $cat->id }}"
+                                    data-stage-name="{{ $cat->name }}"
+                                    data-judges="{{ json_encode($judgesWithoutFeedback) }}"
+                                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold transition inline-flex items-center gap-1 shadow-2xs">
+                                    <span>+ Tambah Catatan</span>
+                                </button>
+                            @endif
                         </div>
                     @endif
 
@@ -1089,6 +1145,85 @@
             </button>
         </div>
 
+    </div>
+</div>
+@endif
+
+@if(Auth::check() && Auth::user()->isAdmin())
+<!-- Modal Edit / Tambah Catatan & Saran Evaluator per Tahap (Admin Only) -->
+<div id="editStageFeedbackModal" onclick="if(event.target === this) closeEditStageFeedbackModal()" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-100 space-y-4 max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-sm sm:text-base font-extrabold text-slate-900" id="edit_fb_modal_title">
+                        Edit Catatan & Saran Evaluator
+                    </h3>
+                    <p class="text-[11px] text-slate-500">
+                        Tahap: <span id="edit_fb_stage_label" class="font-bold text-indigo-700"></span>
+                    </p>
+                </div>
+            </div>
+            <button type="button" onclick="closeEditStageFeedbackModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold leading-none p-1">&times;</button>
+        </div>
+
+        <form method="POST" action="{{ route('qcc.circles.update-stage-feedback', $circle) }}" class="space-y-4">
+            @csrf
+            <input type="hidden" name="criteria_category_id" id="edit_fb_stage_id">
+            <input type="hidden" name="judge_id" id="edit_fb_judge_id_hidden">
+
+            <div id="edit_fb_judge_badge_wrap">
+                <span class="block text-xs font-bold text-slate-700 uppercase mb-1">Evaluator (Juri)</span>
+                <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">
+                    <span>⚖️</span>
+                    <span id="edit_fb_judge_label"></span>
+                </div>
+            </div>
+
+            <div id="edit_fb_judge_select_wrap" class="hidden">
+                <label for="edit_fb_judge_select" class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Pilih Evaluator (Juri) <span class="text-rose-500">*</span>
+                </label>
+                <select id="edit_fb_judge_select" onchange="syncStageFeedbackModalJudgeSelection()"
+                    class="no-search w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
+                </select>
+            </div>
+
+            <div>
+                <label for="edit_fb_strengths" class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    1. Kelebihan & Nilai Unggul Circle (Strengths)
+                </label>
+                <textarea id="edit_fb_strengths" name="feedback_strengths" rows="4"
+                    placeholder="Tuliskan keunggulan inovasi, penguasaan metodologi, atau kerjasama tim..."
+                    class="w-full p-3 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"></textarea>
+            </div>
+
+            <div>
+                <label for="edit_fb_improvements" class="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Area Perbaikan & Rekomendasi (Opportunities for Improvement)
+                </label>
+                <textarea id="edit_fb_improvements" name="feedback_improvements" rows="4"
+                    placeholder="Tuliskan masukan untuk peningkatan standarisasi, analisis risiko, atau langkah perbaikan berikutnya..."
+                    class="w-full p-3 rounded-2xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"></textarea>
+                <p class="text-[11px] text-slate-400 mt-1">
+                    Kosongkan kedua kolom jika ingin menghapus catatan pada tahap ini.
+                </p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeEditStageFeedbackModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition">
+                    Batal
+                </button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-sm transition">
+                    Simpan Catatan
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 @endif
@@ -1589,6 +1724,68 @@
             });
         }
     });
+
+    function openEditStageFeedbackModal(btn) {
+        const stageId = btn.dataset.stageId || '';
+        const stageName = btn.dataset.stageName || '';
+        const judgeId = btn.dataset.judgeId || '';
+        const anonLabel = btn.dataset.anonLabel || '';
+        const realName = btn.dataset.realName || '';
+        const strengths = btn.dataset.strengths || '';
+        const improvements = btn.dataset.improvements || '';
+
+        document.getElementById('edit_fb_modal_title').innerText = 'Edit Catatan & Saran Evaluator';
+        document.getElementById('edit_fb_stage_id').value = stageId;
+        document.getElementById('edit_fb_stage_label').innerText = stageName;
+        document.getElementById('edit_fb_judge_id_hidden').value = judgeId;
+        document.getElementById('edit_fb_judge_label').innerText = isJudgeNamesRevealed ? realName : anonLabel;
+        document.getElementById('edit_fb_strengths').value = strengths;
+        document.getElementById('edit_fb_improvements').value = improvements;
+
+        document.getElementById('edit_fb_judge_badge_wrap').classList.remove('hidden');
+        document.getElementById('edit_fb_judge_select_wrap').classList.add('hidden');
+
+        document.getElementById('editStageFeedbackModal').classList.remove('hidden');
+    }
+
+    function openAddStageFeedbackModal(btn) {
+        const stageId = btn.dataset.stageId || '';
+        const stageName = btn.dataset.stageName || '';
+        const judges = JSON.parse(btn.dataset.judges || '[]');
+
+        document.getElementById('edit_fb_modal_title').innerText = 'Tambah Catatan & Saran Evaluator';
+        document.getElementById('edit_fb_stage_id').value = stageId;
+        document.getElementById('edit_fb_stage_label').innerText = stageName;
+        document.getElementById('edit_fb_strengths').value = '';
+        document.getElementById('edit_fb_improvements').value = '';
+
+        const selectEl = document.getElementById('edit_fb_judge_select');
+        selectEl.innerHTML = '';
+        judges.forEach(j => {
+            const opt = document.createElement('option');
+            opt.value = j.id;
+            opt.textContent = isJudgeNamesRevealed ? j.real_name : j.anon_label;
+            selectEl.appendChild(opt);
+        });
+
+        document.getElementById('edit_fb_judge_badge_wrap').classList.add('hidden');
+        document.getElementById('edit_fb_judge_select_wrap').classList.remove('hidden');
+        syncStageFeedbackModalJudgeSelection();
+
+        document.getElementById('editStageFeedbackModal').classList.remove('hidden');
+    }
+
+    function syncStageFeedbackModalJudgeSelection() {
+        const selectEl = document.getElementById('edit_fb_judge_select');
+        if (selectEl) {
+            document.getElementById('edit_fb_judge_id_hidden').value = selectEl.value;
+        }
+    }
+
+    function closeEditStageFeedbackModal() {
+        const modal = document.getElementById('editStageFeedbackModal');
+        if (modal) modal.classList.add('hidden');
+    }
 </script>
 @endpush
 

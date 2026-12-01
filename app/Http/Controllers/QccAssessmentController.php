@@ -1460,4 +1460,77 @@ class QccAssessmentController extends Controller
 
         return back()->with('success', "Status circle {$circle->circle_code} berhasil diubah ke ".ucfirst($validated['status']));
     }
+
+    /**
+     * Perbarui atau tambahkan Catatan & Saran Evaluator per tahap oleh Admin dari halaman detail circle.
+     */
+    public function updateStageFeedback(Request $request, Circle $circle): RedirectResponse
+    {
+        if (! Auth::check() || ! Auth::user()->isAdmin()) {
+            abort(403, 'Aksi ini hanya dapat dilakukan oleh Administrator.');
+        }
+
+        $validated = $request->validate([
+            'criteria_category_id' => ['required', 'integer', 'exists:criteria_categories,id'],
+            'judge_id' => ['required', 'integer', 'exists:users,id'],
+            'feedback_strengths' => ['nullable', 'string'],
+            'feedback_improvements' => ['nullable', 'string'],
+        ]);
+
+        $category = CriteriaCategory::findOrFail((int) $validated['criteria_category_id']);
+        $judge = User::findOrFail((int) $validated['judge_id']);
+
+        $strengths = trim((string) ($validated['feedback_strengths'] ?? '')) !== ''
+            ? trim((string) $validated['feedback_strengths'])
+            : null;
+        $improvements = trim((string) ($validated['feedback_improvements'] ?? '')) !== ''
+            ? trim((string) $validated['feedback_improvements'])
+            : null;
+
+        $assessment = Assessment::firstOrCreate(
+            [
+                'circle_id' => $circle->id,
+                'judge_id' => $judge->id,
+            ],
+            [
+                'assessment_period_id' => $circle->assessment_period_id,
+                'total_score' => 0,
+                'weighted_score' => 0,
+                'status' => 'draft',
+            ]
+        );
+
+        if ($strengths === null && $improvements === null) {
+            AssessmentStageFeedback::where('assessment_id', $assessment->id)
+                ->where('criteria_category_id', $category->id)
+                ->delete();
+        } else {
+            AssessmentStageFeedback::updateOrCreate(
+                [
+                    'assessment_id' => $assessment->id,
+                    'criteria_category_id' => $category->id,
+                ],
+                [
+                    'feedback_strengths' => $strengths,
+                    'feedback_improvements' => $improvements,
+                ]
+            );
+        }
+
+        $circleYear = (int) ($circle->year ?? 2026);
+        $stageOneCategoryId = CriteriaCategory::where('year', $circleYear)
+            ->orderBy('display_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->value('id')
+            ?? CriteriaCategory::orderBy('display_order', 'asc')->orderBy('id', 'asc')->value('id');
+
+        if ($stageOneCategoryId && (int) $category->id === (int) $stageOneCategoryId) {
+            $assessment->update([
+                'feedback_strengths' => $strengths,
+                'feedback_improvements' => $improvements,
+            ]);
+        }
+
+        return back()->with('success', "Catatan & saran evaluator untuk tahap {$category->name} berhasil diperbarui.");
+    }
 }
