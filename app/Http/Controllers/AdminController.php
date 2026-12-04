@@ -1681,6 +1681,7 @@ class AdminController extends Controller
                         'name' => $srcCat->name,
                         'stage' => $srcCat->stage,
                         'weight_percentage' => $srcCat->weight_percentage,
+                        'min_passing_score' => $srcCat->min_passing_score,
                         'display_order' => $srcCat->display_order,
                         'description' => $srcCat->description,
                     ]);
@@ -1958,13 +1959,35 @@ class AdminController extends Controller
     }
 
     /**
-     * Halaman pengaturan konfigurasi sistem (Batas Deviasi Maksimum, dll.)
+     * Halaman pengaturan konfigurasi sistem (Batas Deviasi Maksimum & Batas Lolos Per Tahap)
      */
-    public function settingsIndex(): View
+    public function settingsIndex(Request $request): View
     {
         $maxDeviation = (float) AppSetting::getValue('max_deviation_percentage', 15.0);
+        $sequentialStageAssessment = AppSetting::getValue('sequential_stage_assessment', '1') === '1';
 
-        return view('admin.settings.index', compact('maxDeviation'));
+        $currentYear = (int) date('Y');
+        $rawYear = $request->query('year', session('active_year', $currentYear));
+        $selectedYear = is_numeric($rawYear) ? (int) $rawYear : $currentYear;
+
+        $availableSettingYears = CriteriaCategory::distinct()->pluck('year')->filter()->map(fn ($y) => (int) $y)->toArray();
+        if (! in_array($selectedYear, $availableSettingYears, true)) {
+            $availableSettingYears[] = $selectedYear;
+        }
+        rsort($availableSettingYears);
+
+        $stages = CriteriaCategory::where('year', $selectedYear)
+            ->orderBy('display_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        return view('admin.settings.index', compact(
+            'maxDeviation',
+            'sequentialStageAssessment',
+            'stages',
+            'selectedYear',
+            'availableSettingYears'
+        ));
     }
 
     /**
@@ -1974,11 +1997,17 @@ class AdminController extends Controller
     {
         $validated = $request->validate([
             'max_deviation_percentage' => 'required|numeric|min:1|max:100',
+            'sequential_stage_assessment' => 'nullable|boolean',
+            'stage_min_passing_scores' => 'nullable|array',
+            'stage_min_passing_scores.*' => 'nullable|numeric|min:0|max:100',
         ], [
             'max_deviation_percentage.required' => 'Nilai batas deviasi maksimum wajib diisi.',
             'max_deviation_percentage.numeric' => 'Nilai batas deviasi harus berupa angka numerik.',
             'max_deviation_percentage.min' => 'Batas deviasi minimal adalah 1%.',
             'max_deviation_percentage.max' => 'Batas deviasi maksimal adalah 100%.',
+            'stage_min_passing_scores.*.numeric' => 'Batas nilai lolos tahap harus berupa angka.',
+            'stage_min_passing_scores.*.min' => 'Batas nilai lolos minimal adalah 0.',
+            'stage_min_passing_scores.*.max' => 'Batas nilai lolos maksimal adalah 100.',
         ]);
 
         $newVal = round((float) $validated['max_deviation_percentage'], 2);
@@ -1989,6 +2018,26 @@ class AdminController extends Controller
             'Batas toleransi maksimum deviasi nilai dewan juri per tahap (persen)'
         );
 
-        return back()->with('success', "Pengaturan berhasil disimpan! Batas toleransi deviasi juri kini diatur ke {$newVal}%.");
+        AppSetting::setValue(
+            'sequential_stage_assessment',
+            $request->boolean('sequential_stage_assessment') ? '1' : '0',
+            'Aktifkan penilaian bertahap (tahap berikutnya terbuka setelah tahap sebelumnya dinilai dan lolos)'
+        );
+
+        $passingInputs = $request->input('stage_min_passing_scores', []);
+        if (is_array($passingInputs)) {
+            foreach ($passingInputs as $catId => $minVal) {
+                $category = CriteriaCategory::find((int) $catId);
+                if (! $category) {
+                    continue;
+                }
+                $category->min_passing_score = ($minVal !== null && $minVal !== '')
+                    ? round((float) $minVal, 2)
+                    : null;
+                $category->save();
+            }
+        }
+
+        return back()->with('success', "Pengaturan berhasil disimpan! Batas deviasi {$newVal}% dan batas nilai lolos tahapan telah diperbarui.");
     }
 }

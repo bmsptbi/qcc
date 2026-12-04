@@ -178,10 +178,115 @@ class QccAssessmentController extends Controller
         $currentJudgeId = session('active_judge_id', User::role('judge')->first()?->id);
         $currentJudge = User::find($currentJudgeId) ?? User::role('judge')->first();
         $allJudges = User::where(fn ($q) => $q->role('judge')->orWhere(fn ($sq) => $sq->role('admin')))->get();
-        $queryYear = $activeYear !== 'all' ? (int) $activeYear : 2026;
-        $criteriaStages = CriteriaCategory::where('year', $queryYear)->orderBy('display_order', 'asc')->get();
-        if ($criteriaStages->isEmpty()) {
-            $criteriaStages = CriteriaCategory::where('year', 2026)->orderBy('display_order', 'asc')->get();
+        $queryYear = $activeYear !== 'all' ? (int) $activeYear : (int) date('Y');
+        $criteriaStages = CriteriaCategory::getOrderedForYear($queryYear);
+
+        // Preload kategori & skor seluruh circle pada periode aktif untuk Dashboard Tahapan Penilaian (tanpa N+1 query)
+        $maxDeviationSetting = (float) AppSetting::getValue('max_deviation_percentage', 15.0);
+        $sequentialStageEnabled = AppSetting::getValue('sequential_stage_assessment', '1') === '1';
+
+        $allCategoriesByYear = $this->getCategoriesByYear();
+
+        $fallbackYearCategories = $allCategoriesByYear->get($queryYear)
+            ?? $allCategoriesByYear->get(2026)
+            ?? collect();
+
+        $allPeriodCircles = (clone $statsQuery)
+            ->with(['assessments.judge', 'assessments.scores'])
+            ->get();
+
+        $circleStageMap = [];
+        $stageProgressSummary = [];
+
+        foreach ($criteriaStages as $idx => $stageCat) {
+            $stageProgressSummary[$stageCat->id] = [
+                'id' => $stageCat->id,
+                'order' => $idx + 1,
+                'name' => $stageCat->name,
+                'weight' => (float) $stageCat->weight_percentage,
+                'min_passing_score' => ($stageCat->min_passing_score !== null && (float) $stageCat->min_passing_score > 0)
+                    ? (float) $stageCat->min_passing_score
+                    : null,
+                'assessed_count' => 0,
+                'passed_count' => 0,
+                'failed_count' => 0,
+                'ready_count' => 0,
+                'locked_count' => 0,
+                'avg_scores' => [],
+                'avg_score' => null,
+            ];
+        }
+
+        foreach ($allPeriodCircles as $periodCircle) {
+            $cYear = (int) ($periodCircle->year ?? 2026);
+            $cCategories = $allCategoriesByYear->get($cYear) ?? $fallbackYearCategories;
+            $cMatrix = $this->buildAssessmentMatrix($periodCircle, $cCategories, $maxDeviationSetting, $sequentialStageEnabled);
+            $isVerifiable = in_array($periodCircle->status, ['verified', 'evaluating', 'evaluated', 'awarded'], true);
+
+            $perCircleStatuses = [];
+            foreach ($cMatrix['stages'] as $sId => $sData) {
+                $passingStatus = $sData['passing_status'];
+                $isUnlocked = $sData['is_unlocked'] && $isVerifiable;
+                $effectiveBucket = match (true) {
+                    $passingStatus === 'passed' => 'passed',
+                    $passingStatus === 'failed' => 'failed',
+                    $isUnlocked => 'ready',
+                    default => 'locked',
+                };
+
+                $perCircleStatuses[$sId] = [
+                    'stage_id' => $sId,
+                    'stage_name' => $sData['category']->name,
+                    'average' => $sData['stage_stats']['average'],
+                    'min_passing_score' => $sData['min_passing_score'],
+                    'passing_status' => $passingStatus,
+                    'is_unlocked' => $isUnlocked,
+                    'lock_reason' => ! $isVerifiable ? 'Circle belum diverifikasi.' : $sData['lock_reason'],
+                    'bucket' => $effectiveBucket,
+                ];
+
+                if (isset($stageProgressSummary[$sId])) {
+                    if ($sData['has_scores'] && $sData['stage_stats']['average'] !== null) {
+                        $stageProgressSummary[$sId]['assessed_count']++;
+                        $stageProgressSummary[$sId]['avg_scores'][] = (float) $sData['stage_stats']['average'];
+                    }
+                    $stageProgressSummary[$sId][$effectiveBucket.'_count']++;
+                }
+            }
+
+            $circleStageMap[$periodCircle->id] = $perCircleStatuses;
+        }
+
+        foreach ($stageProgressSummary as $sId => $summary) {
+            $scoresArr = $summary['avg_scores'];
+            $stageProgressSummary[$sId]['avg_score'] = count($scoresArr) > 0
+                ? round(array_sum($scoresArr) / count($scoresArr), 2)
+                : null;
+            unset($stageProgressSummary[$sId]['avg_scores']);
+        }
+
+        $filterStageId = $request->filled('stage_id') ? (int) $request->query('stage_id') : null;
+        $filterStageStatus = in_array($request->query('stage_status'), ['passed', 'failed', 'ready', 'locked', 'assessed'], true)
+            ? $request->query('stage_status')
+            : null;
+
+        foreach ($circles as $c) {
+            $c->setAttribute('stage_statuses', $circleStageMap[$c->id] ?? []);
+        }
+
+        if ($filterStageId && $filterStageStatus) {
+            $circles = $circles->filter(function ($c) use ($filterStageId, $filterStageStatus) {
+                $statuses = $c->getAttribute('stage_statuses') ?? [];
+                $st = $statuses[$filterStageId] ?? null;
+                if (! $st) {
+                    return false;
+                }
+                if ($filterStageStatus === 'assessed') {
+                    return in_array($st['passing_status'], ['passed', 'failed'], true);
+                }
+
+                return $st['bucket'] === $filterStageStatus;
+            })->values();
         }
 
         return view('qcc.index', compact(
@@ -194,6 +299,10 @@ class QccAssessmentController extends Controller
             'currentJudge',
             'allJudges',
             'criteriaStages',
+            'stageProgressSummary',
+            'sequentialStageEnabled',
+            'filterStageId',
+            'filterStageStatus',
             'activeYear'
         ));
     }
@@ -227,7 +336,9 @@ class QccAssessmentController extends Controller
         $criteriaStages = $categories;
         $allJudges = User::where(fn ($q) => $q->role('judge')->orWhere(fn ($sq) => $sq->role('admin')))->get();
 
-        $matrixData = $this->buildAssessmentMatrix($circle, $categories);
+        $sequentialStageEnabled = AppSetting::getValue('sequential_stage_assessment', '1') === '1';
+
+        $matrixData = $this->buildAssessmentMatrix($circle, $categories, null, $sequentialStageEnabled);
         $stagesMatrix = $matrixData['stages'];
         $allEvaluatingJudges = $matrixData['all_evaluating_judges'];
         $calculatedFinalScore = $matrixData['final_score'];
@@ -246,7 +357,8 @@ class QccAssessmentController extends Controller
             'allJudges',
             'stagesMatrix',
             'allEvaluatingJudges',
-            'calculatedFinalScore'
+            'calculatedFinalScore',
+            'sequentialStageEnabled'
         ));
     }
 
@@ -323,6 +435,27 @@ class QccAssessmentController extends Controller
         // Get all criteria grouped by category for this circle's year
         $categoriesWithCriteria = CriteriaCategory::getOrderedForYear($circleYear);
 
+        // Evaluasi status kelolosan & keterbukaan tiap tahap (sequential assessment gating)
+        $matrixForEligibility = $this->buildAssessmentMatrix($circle, $categoriesWithCriteria);
+        $stageEligibility = collect($matrixForEligibility['stages'])->mapWithKeys(fn ($s, $id) => [
+            $id => [
+                'is_unlocked' => $s['is_unlocked'],
+                'lock_reason' => $s['lock_reason'],
+                'passing_status' => $s['passing_status'],
+                'min_passing_score' => $s['min_passing_score'],
+                'average' => $s['stage_stats']['average'],
+            ],
+        ])->all();
+        $sequentialStageEnabled = AppSetting::getValue('sequential_stage_assessment', '1') === '1';
+
+        $lockedStageBlockedReason = null;
+        if ($isStageLocked && $lockedCategory) {
+            $lockedInfo = $stageEligibility[$lockedCategory->id] ?? null;
+            if ($lockedInfo && ! $lockedInfo['is_unlocked']) {
+                $lockedStageBlockedReason = $lockedInfo['lock_reason'] ?? 'Tahap penilaian sebelumnya belum diselesaikan atau belum memenuhi batas nilai lolos.';
+            }
+        }
+
         // Ambil data penilaian yang sudah pernah diisi oleh juri aktif
         $existingAssessment = $currentJudge
             ? Assessment::with(['scores', 'stageFeedbacks'])
@@ -386,7 +519,10 @@ class QccAssessmentController extends Controller
             'selectableJudges',
             'allowedJudgeIds',
             'hasAlreadyAssessed',
-            'assessedJudgeIds'
+            'assessedJudgeIds',
+            'stageEligibility',
+            'sequentialStageEnabled',
+            'lockedStageBlockedReason'
         ));
     }
 
@@ -413,9 +549,31 @@ class QccAssessmentController extends Controller
         $notesInput = $request->input('notes', []);
         $isSubmit = $request->input('action') === 'submit';
 
-        // Filter valid scores (hanya yang diisi; nilai default adalah null / belum dinilai)
+        // Cek kelayakan tahap penilaian (penilaian bertahap / sequential gating)
+        $circleYear = (int) ($circle->year ?? 2026);
+        $categoriesForYear = CriteriaCategory::getOrderedForYear($circleYear);
+        $stageEligibility = $this->buildAssessmentMatrix($circle, $categoriesForYear)['stages'];
+
+        $targetCategoryId = $request->input('category_id');
+        if ($targetCategoryId && $targetCategoryId !== 'all') {
+            $targetCatInt = (int) $targetCategoryId;
+            if (isset($stageEligibility[$targetCatInt]) && ! $stageEligibility[$targetCatInt]['is_unlocked']) {
+                return back()
+                    ->withInput()
+                    ->with('error', 'Penilaian tahap ini terkunci: '.($stageEligibility[$targetCatInt]['lock_reason'] ?? 'Tahap sebelumnya belum memenuhi syarat.'));
+            }
+        }
+
+        // Filter valid scores (hanya yang diisi & tahapnya sudah terbuka; nilai default adalah null / belum dinilai)
         $validScores = [];
+        $criterionCategoryLookup = AssessmentCriterion::whereIn('id', array_keys($scoresInput))
+            ->pluck('criteria_category_id', 'id');
+
         foreach ($scoresInput as $criterionId => $scoreVal) {
+            $critCatId = $criterionCategoryLookup->get((int) $criterionId);
+            if ($critCatId && isset($stageEligibility[$critCatId]) && ! $stageEligibility[$critCatId]['is_unlocked']) {
+                continue;
+            }
             if ($scoreVal !== null && $scoreVal !== '' && is_numeric($scoreVal)) {
                 $scoreNum = (float) $scoreVal;
                 if ($scoreNum > 100 || $scoreNum < 0) {
@@ -427,19 +585,17 @@ class QccAssessmentController extends Controller
             }
         }
 
-        // Jika Kirim Final, pastikan seluruh kriteria pada lingkup penilaian sudah dinilai lengkap
+        // Jika Kirim Final, pastikan seluruh kriteria pada tahap yang terbuka sudah dinilai lengkap
         if ($isSubmit) {
             $requiredCriteriaQuery = AssessmentCriterion::where('is_active', true);
-            $targetCategoryId = $request->input('category_id');
             if ($targetCategoryId && $targetCategoryId !== 'all') {
                 $requiredCriteriaQuery->where('criteria_category_id', $targetCategoryId);
             } else {
-                $circleYear = (int) ($circle->year ?? 2026);
-                $yearCatIds = CriteriaCategory::where('year', $circleYear)->pluck('id');
-                if ($yearCatIds->isEmpty()) {
-                    $yearCatIds = CriteriaCategory::where('year', 2026)->pluck('id');
-                }
-                $requiredCriteriaQuery->whereIn('criteria_category_id', $yearCatIds);
+                $unlockedCatIds = collect($stageEligibility)
+                    ->filter(fn ($s) => $s['is_unlocked'])
+                    ->keys()
+                    ->all();
+                $requiredCriteriaQuery->whereIn('criteria_category_id', $unlockedCatIds);
             }
             $requiredCriteria = $requiredCriteriaQuery->get();
             $missingCriteria = $requiredCriteria->filter(fn ($c) => ! array_key_exists($c->id, $validScores));
@@ -653,7 +809,7 @@ class QccAssessmentController extends Controller
 
         $categories = CircleCategory::where('is_active', true)->get();
 
-        $query = Circle::with(['category', 'department', 'leader', 'assessments'])
+        $query = Circle::with(['category', 'department', 'leader', 'assessments.judge', 'assessments.scores'])
             ->withCount('assessments');
 
         if ($activeYear !== 'all') {
@@ -667,19 +823,82 @@ class QccAssessmentController extends Controller
             ->orderBy('circle_name', 'asc')
             ->get();
 
-        return view('qcc.leaderboard', compact('activePeriod', 'categories', 'circles', 'activeYear'));
+        $maxDeviationSetting = (float) AppSetting::getValue('max_deviation_percentage', 15.0);
+        $sequentialStageEnabled = AppSetting::getValue('sequential_stage_assessment', '1') === '1';
+        $allCategoriesByYear = $this->getCategoriesByYear();
+        $fallbackYear = $activeYear !== 'all' ? (int) $activeYear : (int) date('Y');
+        $fallbackCategories = $allCategoriesByYear->get($fallbackYear)
+            ?? $allCategoriesByYear->get(2026)
+            ?? collect();
+
+        $circleStageBreakdowns = [];
+        foreach ($circles as $circle) {
+            $cYear = (int) ($circle->year ?? 2026);
+            $cCategories = $allCategoriesByYear->get($cYear) ?? $fallbackCategories;
+            $matrix = $this->buildAssessmentMatrix($circle, $cCategories, $maxDeviationSetting, $sequentialStageEnabled);
+
+            $assessedStages = [];
+            foreach ($matrix['stages'] as $stageId => $stageData) {
+                if (! $stageData['has_scores']) {
+                    continue;
+                }
+
+                $assessedStages[] = [
+                    'id' => $stageId,
+                    'name' => $stageData['category']->name,
+                    'weight' => (float) $stageData['weight'],
+                    'average' => (float) ($stageData['stage_stats']['average'] ?? 0),
+                    'contribution' => (float) $stageData['stage_contribution'],
+                    'passing_status' => $stageData['passing_status'],
+                    'min_passing_score' => $stageData['min_passing_score'],
+                ];
+            }
+
+            $circleStageBreakdowns[$circle->id] = $assessedStages;
+        }
+
+        return view('qcc.leaderboard', compact('activePeriod', 'categories', 'circles', 'activeYear', 'circleStageBreakdowns'));
+    }
+
+    /**
+     * Load active criteria categories grouped by year with natural criteria ordering.
+     */
+    private function getCategoriesByYear()
+    {
+        return CriteriaCategory::with(['criteria' => function ($q) {
+            $q->where('is_active', true)
+                ->orderBy('code', 'asc')
+                ->orderBy('display_order', 'asc')
+                ->orderBy('id', 'asc');
+        }])
+            ->orderBy('display_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get()
+            ->groupBy('year')
+            ->map(fn ($group) => CriteriaCategory::sortCriteriaNaturally($group));
     }
 
     /**
      * Build statistical matrix per stage and judge evaluation
      */
-    public function buildAssessmentMatrix(Circle $circle, $categories): array
-    {
-        $assessments = $circle->assessments()
-            ->with(['judge.department', 'scores.criterion', 'stageFeedbacks'])
-            ->get();
+    public function buildAssessmentMatrix(
+        Circle $circle,
+        $categories,
+        ?float $maxDeviationThreshold = null,
+        ?bool $sequentialStageEnabled = null
+    ): array {
+        $assessments = $circle->relationLoaded('assessments')
+            ? $circle->assessments
+            : $circle->assessments()
+                ->with(['judge.department', 'scores.criterion', 'stageFeedbacks'])
+                ->get();
 
         $allEvaluatingJudges = $assessments->map(fn ($a) => $a->judge)->filter()->unique('id')->values();
+
+        $maxDeviationThreshold = $maxDeviationThreshold ?? (float) AppSetting::getValue('max_deviation_percentage', 15.0);
+        $sequentialStageEnabled = $sequentialStageEnabled ?? (AppSetting::getValue('sequential_stage_assessment', '1') === '1');
+        $previousStagePassed = true;
+        $previousLockReason = null;
 
         $stagesMatrix = [];
         $overallWeightedSum = 0.0;
@@ -736,7 +955,9 @@ class QccAssessmentController extends Controller
                 if ($evaluatedRelWeightSum > 0) {
                     $judgeStageScore = $weightedSum / $evaluatedRelWeightSum;
                     $judgeStageScores[$judge->id] = round($judgeStageScore, 2);
-                    $stageFb = $judgeAss->stageFeedbacks->firstWhere('criteria_category_id', $cat->id);
+                    $stageFb = $judgeAss->relationLoaded('stageFeedbacks')
+                        ? $judgeAss->stageFeedbacks->firstWhere('criteria_category_id', $cat->id)
+                        : null;
                     $judgeFeedback[$judge->id] = [
                         'judge' => $judge,
                         'status' => $judgeAss->status,
@@ -749,7 +970,7 @@ class QccAssessmentController extends Controller
             // Sertakan pula juri yang baru mengisi Catatan & Saran draft pada tahap ini walau belum mengisi skor butir
             foreach ($assessments as $ass) {
                 $judge = $ass->judge;
-                if (! $judge || isset($judgeFeedback[$judge->id])) {
+                if (! $judge || isset($judgeFeedback[$judge->id]) || ! $ass->relationLoaded('stageFeedbacks')) {
                     continue;
                 }
 
@@ -789,7 +1010,6 @@ class QccAssessmentController extends Controller
 
             // 4b. Auto-Adjustment jika deviasi > batas maksimum (default: 15%)
             $adjustments = [];
-            $maxDeviationThreshold = (float) AppSetting::getValue('max_deviation_percentage', 15.0);
 
             if ($stageStats['deviasi'] !== null && $stageStats['deviasi'] > $maxDeviationThreshold && $stageScoresCount > 1) {
                 $currScores = $judgeStageScores;
@@ -922,6 +1142,25 @@ class QccAssessmentController extends Controller
                 ];
             }
 
+            $hasStageScores = $stageScoresCount > 0;
+            $minPassingScore = ($cat->min_passing_score !== null && (float) $cat->min_passing_score > 0)
+                ? (float) $cat->min_passing_score
+                : null;
+
+            $isUnlocked = $sequentialStageEnabled ? $previousStagePassed : true;
+            $lockReason = $isUnlocked ? null : $previousLockReason;
+
+            if (! $hasStageScores) {
+                $passingStatus = 'not_assessed';
+                $isStagePassed = false;
+            } elseif ($minPassingScore !== null && (float) $finalStats['average'] < $minPassingScore) {
+                $passingStatus = 'failed';
+                $isStagePassed = false;
+            } else {
+                $passingStatus = 'passed';
+                $isStagePassed = true;
+            }
+
             $stagesMatrix[$cat->id] = [
                 'category' => $cat,
                 'weight' => $catWeight,
@@ -935,7 +1174,28 @@ class QccAssessmentController extends Controller
                 'max_deviation_threshold' => $maxDeviationThreshold,
                 'stage_contribution' => round($stageContribution, 4),
                 'criteria_rows' => $criteriaRows,
+                'has_scores' => $hasStageScores,
+                'min_passing_score' => $minPassingScore,
+                'passing_status' => $passingStatus,
+                'is_passed' => $isStagePassed,
+                'is_unlocked' => $isUnlocked,
+                'lock_reason' => $lockReason,
             ];
+
+            if (! $previousStagePassed) {
+                // Pertahankan lock reason tahap sebelumnya yang belum memenuhi syarat
+            } elseif (! $hasStageScores) {
+                $previousStagePassed = false;
+                $previousLockReason = "Tahap {$cat->name} belum dinilai.";
+            } elseif (! $isStagePassed) {
+                $previousStagePassed = false;
+                $avgFormatted = number_format((float) $finalStats['average'], 2);
+                $minFormatted = number_format((float) $minPassingScore, 2);
+                $previousLockReason = "Nilai tahap {$cat->name} ({$avgFormatted}) belum memenuhi batas minimal lolos ({$minFormatted}).";
+            } else {
+                $previousStagePassed = true;
+                $previousLockReason = null;
+            }
         }
 
         $calculatedFinalScore = round($overallWeightedSum, 4);

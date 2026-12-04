@@ -130,8 +130,14 @@
                     </button>
 
                     @foreach($categoriesWithCriteria as $cat)
+                        @php
+                            $tabUnlocked = $stageEligibility[$cat->id]['is_unlocked'] ?? true;
+                        @endphp
                         <button type="button" onclick="selectStageTab({{ $cat->id }})" id="tab_btn_{{ $cat->id }}" 
-                            class="stage-tab-btn px-2.5 py-1 rounded-lg text-xs font-extrabold transition shadow-xs flex items-center gap-1 flex-shrink-0 {{ ($activeCategoryId == $cat->id) ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25 ring-2 ring-blue-600/20' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50' }}">
+                            class="stage-tab-btn px-2.5 py-1 rounded-lg text-xs font-extrabold transition shadow-xs flex items-center gap-1 flex-shrink-0 {{ ($activeCategoryId == $cat->id) ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25 ring-2 ring-blue-600/20' : ($tabUnlocked ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50' : 'bg-slate-100 border border-slate-200 text-slate-400') }}">
+                            @if(! $tabUnlocked)
+                                <span>🔒</span>
+                            @endif
                             <span>{{ $cat->name }}</span>
                             <span class="px-1 py-0.2 rounded text-[9px] {{ ($activeCategoryId == $cat->id) ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600' }}">
                                 {{ number_format($cat->weight_percentage, 0) }}%
@@ -157,11 +163,40 @@
             </button>
         </div>
 
+        @if(! empty($lockedStageBlockedReason))
+            <div class="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200 shadow-sm text-center space-y-3 my-4">
+                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-2xl mx-auto">
+                    🔒
+                </div>
+                <h2 class="text-lg sm:text-xl font-black text-slate-900">
+                    Tahap {{ $lockedCategory?->name }} Belum Dapat Dinilai
+                </h2>
+                <p class="text-xs sm:text-sm text-amber-900 font-semibold max-w-lg mx-auto bg-amber-50 border border-amber-200/80 rounded-2xl px-4 py-3">
+                    {{ $lockedStageBlockedReason }}
+                </p>
+                <p class="text-xs text-slate-500 max-w-md mx-auto">
+                    Sistem menerapkan penilaian bertahap. Silakan selesaikan dan pastikan tahap sebelumnya memenuhi batas nilai lolos terlebih dahulu.
+                </p>
+                <div class="pt-2 flex items-center justify-center gap-2.5 flex-wrap">
+                    <a href="{{ route('qcc.index') }}" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition">
+                        &larr; Kembali ke Dashboard
+                    </a>
+                    @auth
+                        <a href="{{ route('qcc.circles.show', $circle) }}" class="px-4 py-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs transition">
+                            Lihat Detail &amp; Progres Circle
+                        </a>
+                    @endauth
+                </div>
+            </div>
+        @else
         <!-- Loop PDCA Categories -->
         <div class="space-y-3 sm:space-y-4">
             @foreach($categoriesWithCriteria as $categoryIndex => $cat)
                 @php
                     $isCategoryHidden = $isStageLocked ? ($cat->id !== $lockedCategory?->id) : ($activeCategoryId && $activeCategoryId !== 'all' && $activeCategoryId != $cat->id);
+                    $stageInfo = $stageEligibility[$cat->id] ?? ['is_unlocked' => true, 'lock_reason' => null];
+                    $isStageUnlocked = $stageInfo['is_unlocked'] ?? true;
+                    $stageLockReason = $stageInfo['lock_reason'] ?? null;
                 @endphp
                 <div id="stage_card_{{ $cat->id }}" data-category-id="{{ $cat->id }}" 
                     class="category-stage-card bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden {{ $isCategoryHidden ? 'hidden' : '' }}">
@@ -170,10 +205,15 @@
                     <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-800 text-white px-3.5 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                                <span class="w-2 h-2 rounded-full {{ $isStageUnlocked ? 'bg-emerald-400' : 'bg-amber-400' }}"></span>
                                 <h2 class="text-sm sm:text-base font-bold tracking-tight">
                                     {{ $cat->name }}
                                 </h2>
+                                @if(! $isStageUnlocked)
+                                    <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 border border-amber-300/30 text-[10px] font-bold">
+                                        🔒 Terkunci
+                                    </span>
+                                @endif
                             </div>
                             @if($cat->description)
                                 <p class="text-[10px] sm:text-xs text-slate-300 mt-0.5 line-clamp-1">
@@ -197,6 +237,15 @@
                         </div>
                     </div>
 
+                    @if(! $isStageUnlocked)
+                        <div class="p-6 sm:p-8 text-center bg-amber-50/40 space-y-2">
+                            <span class="text-2xl block">🔒</span>
+                            <p class="text-sm font-bold text-slate-800">Tahap {{ $cat->name }} Masih Terkunci</p>
+                            <p class="text-xs text-amber-800 font-medium max-w-md mx-auto">
+                                {{ $stageLockReason ?? 'Tahap sebelumnya harus selesai dinilai dan memenuhi batas nilai lolos terlebih dahulu.' }}
+                            </p>
+                        </div>
+                    @else
                     <!-- Criteria Items List (Ultra-Compact Layout) -->
                     <div class="p-3 sm:p-4 space-y-2.5">
                         @foreach($cat->criteria as $criterion)
@@ -381,9 +430,11 @@
                             </div>
                         </div>
                     </div>
+                    @endif
                 </div>
             @endforeach
         </div>
+        @endif
 
         <!-- Floating Toast Warning for Score Validation -->
         <div id="scoreWarningToast" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 opacity-0 pointer-events-none -translate-y-4 max-w-md w-[92%] sm:w-auto">
@@ -394,6 +445,7 @@
         </div>
 
         <!-- Sticky Floating Bottom Bar (Nilai Tahap + Kelengkapan + Simpan Draft / Kirim Final) -->
+        @if(empty($lockedStageBlockedReason))
         <div class="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-2xl px-3 py-2.5 sm:px-4 sm:py-3">
             <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-4">
                 
@@ -461,13 +513,14 @@
 
             </div>
         </div>
+        @endif
 
     </form>
 
 </div>
 
-<!-- Modal Pilih Juri Penilai (Hanya tampil jika juri belum dipilih) -->
-@if(! $currentJudge)
+<!-- Modal Pilih Juri Penilai (Hanya tampil jika juri belum dipilih & tahap terbuka) -->
+@if(! $currentJudge && empty($lockedStageBlockedReason))
 <div id="judgeModal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 {{ $mustSelectJudge ? '' : 'hidden' }}">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -651,10 +704,17 @@
                 </label>
                 <select id="share_stage_select" onchange="updateGeneratedShareUrl()" 
                     class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
-                    <option value="all">Semua Tahap Penilaian (Lengkap)</option>
+                    <option value="" {{ ($sequentialStageEnabled ?? true) && $activeCategoryId === 'all' ? 'selected' : '' }}>-- Pilih Tahap Penilaian (Belum Dipilih) --</option>
+                    @if(! ($sequentialStageEnabled ?? true))
+                        <option value="all">Semua Tahap Penilaian (Lengkap)</option>
+                    @endif
                     @foreach($categoriesWithCriteria as $cat)
-                        <option value="{{ $cat->id }}" {{ $activeCategoryId == $cat->id ? 'selected' : '' }}>
-                            Tahap: {{ $cat->name }} (Bobot: {{ number_format($cat->weight_percentage, 0) }}%)
+                        @php
+                            $shareStageUnlocked = $stageEligibility[$cat->id]['is_unlocked'] ?? true;
+                            $shareLockReason = $stageEligibility[$cat->id]['lock_reason'] ?? 'Terkunci';
+                        @endphp
+                        <option value="{{ $cat->id }}" {{ $activeCategoryId == $cat->id ? 'selected' : '' }} {{ ! $shareStageUnlocked ? 'disabled' : '' }}>
+                            Tahap: {{ $cat->name }} (Bobot: {{ number_format($cat->weight_percentage, 0) }}%){{ ! $shareStageUnlocked ? ' [🔒 ' . $shareLockReason . ']' : '' }}
                         </option>
                     @endforeach
                 </select>
@@ -689,22 +749,28 @@
 
         <!-- QR Code Display Box -->
         <div class="flex flex-col items-center justify-center p-4 bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
-            <div class="p-2.5 bg-white rounded-2xl border border-slate-100 shadow-md">
-                <img id="share_qr_image" src="" alt="QR Code Penilaian" class="w-44 h-44 sm:w-48 sm:h-48 rounded-xl object-contain">
+            <div id="qr_placeholder_box" class="hidden w-full py-8 px-4 flex-col items-center justify-center text-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70">
+                <p class="text-xs font-bold text-slate-700">QR Code Belum Dibuat</p>
+                <p class="text-[11px] text-slate-400 mt-1 max-w-xs">Silakan pilih tahap penilaian di atas terlebih dahulu untuk membuat QR Code & link.</p>
             </div>
-            <span class="text-[11px] font-semibold text-slate-500 mt-2.5 text-center flex items-center gap-1.5">
-                <svg class="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
-                </svg>
-                Scan menggunakan kamera smartphone juri
-            </span>
-            <a id="download_qr_btn" href="" target="_blank" download="qr-penilaian-{{ $circle->circle_code }}.png" 
-                class="mt-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                </svg>
-                Buka / Download Gambar QR
-            </a>
+            <div id="qr_ready_box" class="flex flex-col items-center justify-center w-full">
+                <div class="p-2.5 bg-white rounded-2xl border border-slate-100 shadow-md">
+                    <img id="share_qr_image" src="" alt="QR Code Penilaian" class="w-44 h-44 sm:w-48 sm:h-48 rounded-xl object-contain">
+                </div>
+                <span class="text-[11px] font-semibold text-slate-500 mt-2.5 text-center flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/>
+                    </svg>
+                    Scan menggunakan kamera smartphone juri
+                </span>
+                <a id="download_qr_btn" href="" target="_blank" download="qr-penilaian-{{ $circle->circle_code }}.png" 
+                    class="mt-1.5 text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    Buka / Download Gambar QR
+                </a>
+            </div>
         </div>
 
         <!-- Link Preview Box -->
@@ -712,9 +778,10 @@
             <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Link Penilaian Siap Dibagikan:</label>
             <div class="flex items-center gap-2">
                 <input type="text" id="share_url_display" readonly 
+                    placeholder="Pilih tahap penilaian di atas terlebih dahulu..."
                     class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-xs font-mono text-slate-800 select-all focus:outline-none">
                 <button type="button" onclick="copyShareUrl()" id="copy_btn" 
-                    class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition flex-shrink-0 shadow-sm flex items-center gap-1.5">
+                    class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition flex-shrink-0 shadow-sm flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/>
                     </svg>
@@ -725,8 +792,8 @@
 
         <!-- Quick Share to WhatsApp -->
         <div class="pt-2 flex items-center gap-2">
-            <button type="button" onclick="shareToWhatsApp()" 
-                class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+            <button type="button" id="whatsapp_share_btn" onclick="shareToWhatsApp()" 
+                class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                 <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
                     <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.099.824zm-3.423-14.416c-6.627 0-12 5.373-12 12 0 2.152.569 4.174 1.564 5.922l-1.564 5.706 5.86-1.538c1.705.932 3.659 1.472 5.74 1.472 6.627 0 12-5.373 12-12s-5.373-12-12-12z"/>
                 </svg>
@@ -1564,9 +1631,14 @@
     // Share Modal Handlers
     function resetShareModal() {
         const stageSelect = document.getElementById('share_stage_select');
-        const defaultVal = (typeof activeStageTab !== 'undefined' && activeStageTab) ? activeStageTab : 'all';
+        const sequentialEnabled = @json($sequentialStageEnabled ?? true);
+        let defaultVal = (typeof activeStageTab !== 'undefined' && activeStageTab) ? String(activeStageTab) : '';
+        if (sequentialEnabled && defaultVal === 'all') {
+            defaultVal = '';
+        }
         if (stageSelect) {
             if (stageSelect.tomselect) {
+                stageSelect.tomselect.clear();
                 stageSelect.tomselect.setValue(defaultVal, true);
             }
             stageSelect.value = defaultVal;
@@ -1605,6 +1677,42 @@
 
     function updateGeneratedShareUrl() {
         const stageVal = document.getElementById('share_stage_select').value;
+        const qrPlaceholderBox = document.getElementById('qr_placeholder_box');
+        const qrReadyBox = document.getElementById('qr_ready_box');
+        const shareUrlInput = document.getElementById('share_url_display');
+        const copyBtn = document.getElementById('copy_btn');
+        const waBtn = document.getElementById('whatsapp_share_btn');
+        const qrImg = document.getElementById('share_qr_image');
+        const downloadQrBtn = document.getElementById('download_qr_btn');
+
+        if (!stageVal) {
+            if (qrPlaceholderBox) {
+                qrPlaceholderBox.classList.remove('hidden');
+                qrPlaceholderBox.classList.add('flex');
+            }
+            if (qrReadyBox) {
+                qrReadyBox.classList.add('hidden');
+                qrReadyBox.classList.remove('flex');
+            }
+            if (shareUrlInput) shareUrlInput.value = '';
+            if (copyBtn) copyBtn.disabled = true;
+            if (waBtn) waBtn.disabled = true;
+            if (qrImg) qrImg.src = '';
+            if (downloadQrBtn) downloadQrBtn.href = '#';
+            return;
+        }
+
+        if (qrPlaceholderBox) {
+            qrPlaceholderBox.classList.add('hidden');
+            qrPlaceholderBox.classList.remove('flex');
+        }
+        if (qrReadyBox) {
+            qrReadyBox.classList.remove('hidden');
+            qrReadyBox.classList.add('flex');
+        }
+        if (copyBtn) copyBtn.disabled = false;
+        if (waBtn) waBtn.disabled = false;
+
         const checkedJudges = Array.from(document.querySelectorAll('.share-judge-cb:checked')).map(cb => cb.value);
         
         let url = new URL(baseUrl);
@@ -1616,13 +1724,11 @@
         }
 
         const fullUrl = url.toString();
-        document.getElementById('share_url_display').value = fullUrl;
+        if (shareUrlInput) shareUrlInput.value = fullUrl;
 
         // Update QR Code Image
         const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&margin=10&data=' + encodeURIComponent(fullUrl);
-        const qrImg = document.getElementById('share_qr_image');
         if (qrImg) qrImg.src = qrUrl;
-        const downloadQrBtn = document.getElementById('download_qr_btn');
         if (downloadQrBtn) downloadQrBtn.href = qrUrl;
 
         document.getElementById('copy_btn_text').innerText = 'Salin Link';

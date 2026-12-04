@@ -49,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
             }
 
             AssessmentStageFeedback::ensureTableAndMigrateLegacyFeedback();
+            CriteriaCategory::ensurePassingScoreColumn();
         } catch (\Throwable $e) {
             // Abaikan jika database belum siap / koneksi offline
         }

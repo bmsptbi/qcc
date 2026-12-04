@@ -89,14 +89,31 @@
                             $cat = $stageData['category'];
                             $stageJudges = $stageData['judges'];
                             $hasJudges = count($stageJudges) > 0;
+                            $isUnlocked = $stageData['is_unlocked'] ?? true;
+                            $passingStatus = $stageData['passing_status'] ?? 'not_assessed';
+                            $minPassing = $stageData['min_passing_score'] ?? null;
                         @endphp
-                        <div class="p-3.5 sm:p-4 rounded-2xl border {{ $hasJudges ? 'border-slate-200/80 bg-slate-50/60' : 'border-dashed border-slate-200 bg-white' }} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition hover:border-slate-300">
-                            <div class="flex items-center gap-2.5">
-                                <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ $hasJudges ? 'bg-blue-600 ring-4 ring-blue-100' : 'bg-slate-300' }}"></span>
+                        <div class="p-3.5 sm:p-4 rounded-2xl border {{ $hasJudges ? 'border-slate-200/80 bg-slate-50/60' : ($isUnlocked ? 'border-dashed border-sky-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/40 opacity-85') }} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition hover:border-slate-300">
+                            <div class="flex items-center gap-2.5 flex-wrap">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ $passingStatus === 'passed' ? 'bg-emerald-500 ring-4 ring-emerald-100' : ($passingStatus === 'failed' ? 'bg-rose-500 ring-4 ring-rose-100' : ($isUnlocked ? 'bg-blue-500 ring-4 ring-blue-100' : 'bg-slate-300')) }}"></span>
                                 <h3 class="font-bold text-sm text-slate-900">{{ $cat->name }}</h3>
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
                                     Bobot {{ number_format($stageData['weight'], 0) }}%
                                 </span>
+                                @if($minPassing !== null)
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/60">
+                                        Min. Lolos: {{ number_format($minPassing, 2) }}
+                                    </span>
+                                @endif
+                                @if($hasJudges && $passingStatus === 'passed')
+                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        ✓ Lolos
+                                    </span>
+                                @elseif($hasJudges && $passingStatus === 'failed')
+                                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                                        ✕ Tidak Lolos
+                                    </span>
+                                @endif
                                 @if(!empty($stageData['adjustments']))
                                     <span class="text-[9px] font-bold uppercase text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded shadow-2xs" title="Menggunakan nilai {{ end($stageData['adjustments'])['name'] }}">
                                         {{ end($stageData['adjustments'])['name'] }}
@@ -108,7 +125,7 @@
                                 @if($hasJudges)
                                     <div class="text-right">
                                         <span class="text-[10px] font-semibold text-slate-500 uppercase block leading-tight">Rata-rata Tahap</span>
-                                        <span class="text-sm font-black text-blue-700">
+                                        <span class="text-sm font-black {{ $passingStatus === 'failed' ? 'text-rose-600' : 'text-blue-700' }}">
                                             {{ number_format($stageData['stage_stats']['average'], 2) }}
                                             <span class="text-[10px] font-medium text-slate-400">/ 100</span>
                                         </span>
@@ -120,15 +137,27 @@
                                         </span>
                                     </div>
                                 @else
-                                    <div class="flex items-center gap-2.5">
-                                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">
-                                            Belum Dinilai
-                                        </span>
-                                        @if(Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->hasRole('admin')) && in_array($circle->status, ['verified', 'evaluating', 'evaluated', 'awarded']))
-                                            <a href="{{ route('qcc.circles.assess', [$circle, 'category_id' => $cat->id]) }}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline inline-flex items-center gap-1">
-                                                <span>Beri Nilai</span>
-                                                <span>&rarr;</span>
-                                            </a>
+                                    <div class="flex flex-col items-end gap-1">
+                                        <div class="flex items-center gap-2.5">
+                                            @if($isUnlocked)
+                                                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
+                                                    Siap Dinilai
+                                                </span>
+                                                @if(Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->hasRole('admin')) && in_array($circle->status, ['verified', 'evaluating', 'evaluated', 'awarded']))
+                                                    <a href="{{ route('qcc.circles.assess', [$circle, 'category_id' => $cat->id]) }}" class="text-xs text-blue-600 hover:text-blue-800 font-bold hover:underline inline-flex items-center gap-1">
+                                                        <span>Beri Nilai</span>
+                                                        <span>&rarr;</span>
+                                                    </a>
+                                                @endif
+                                            @else
+                                                <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-1" title="{{ $stageData['lock_reason'] }}">
+                                                    <span>🔒</span>
+                                                    <span>Terkunci</span>
+                                                </span>
+                                            @endif
+                                        </div>
+                                        @if(! $isUnlocked && ! empty($stageData['lock_reason']))
+                                            <span class="text-[10px] text-slate-400 text-right">{{ $stageData['lock_reason'] }}</span>
                                         @endif
                                     </div>
                                 @endif
@@ -607,19 +636,27 @@
                         </div>
                     @else
                         <!-- Empty State for this stage -->
-                        <div class="p-8 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
-                            <span class="text-2xl block">📋</span>
-                            <p class="text-sm font-bold text-slate-700">Tahap ini belum dinilai oleh dewan juri</p>
-                            <p class="text-xs text-slate-500">Nilai akan otomatis muncul di matriks ini setelah juri mengirimkan penilaian.</p>
-                            @if(Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->hasRole('admin')) && in_array($circle->status, ['verified', 'evaluating', 'evaluated', 'awarded']))
-                                <div class="pt-2">
-                                    <a href="{{ route('qcc.circles.assess', [$circle, 'category_id' => $cat->id]) }}" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition">
-                                        <span>Buka Form Penilaian Tahap Ini</span>
-                                        <span>&rarr;</span>
-                                    </a>
-                                </div>
-                            @endif
-                        </div>
+                        @if($stageData['is_unlocked'] ?? true)
+                            <div class="p-8 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 space-y-2">
+                                <span class="text-2xl block">📋</span>
+                                <p class="text-sm font-bold text-slate-700">Tahap ini belum dinilai oleh dewan juri</p>
+                                <p class="text-xs text-slate-500">Nilai akan otomatis muncul di matriks ini setelah juri mengirimkan penilaian.</p>
+                                @if(Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->hasRole('admin')) && in_array($circle->status, ['verified', 'evaluating', 'evaluated', 'awarded']))
+                                    <div class="pt-2">
+                                        <a href="{{ route('qcc.circles.assess', [$circle, 'category_id' => $cat->id]) }}" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm transition">
+                                            <span>Buka Form Penilaian Tahap Ini</span>
+                                            <span>&rarr;</span>
+                                        </a>
+                                    </div>
+                                @endif
+                            </div>
+                        @else
+                            <div class="p-8 text-center rounded-2xl border border-dashed border-amber-200 bg-amber-50/40 space-y-2">
+                                <span class="text-2xl block">🔒</span>
+                                <p class="text-sm font-bold text-slate-800">Tahap {{ $cat->name }} Masih Terkunci</p>
+                                <p class="text-xs text-amber-800 font-medium">{{ $stageData['lock_reason'] ?? 'Tahap sebelumnya harus dinilai dan memenuhi batas nilai lolos terlebih dahulu.' }}</p>
+                            </div>
+                        @endif
                     @endif
 
                     @php
@@ -1047,10 +1084,16 @@
                 <select id="share_stage_select" onchange="updateGeneratedShareUrl()" 
                     class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
                     <option value="" selected>-- Pilih Tahap Penilaian (Belum Dipilih) --</option>
-                    <option value="all">Semua Tahap Penilaian (Lengkap)</option>
+                    @if(! ($sequentialStageEnabled ?? true))
+                        <option value="all">Semua Tahap Penilaian (Lengkap)</option>
+                    @endif
                     @foreach($criteriaStages as $cat)
-                        <option value="{{ $cat->id }}">
-                            Tahap: {{ $cat->name }} (Bobot: {{ number_format($cat->weight_percentage, 0) }}%)
+                        @php
+                            $shareStageUnlocked = $stagesMatrix[$cat->id]['is_unlocked'] ?? true;
+                            $shareLockReason = $stagesMatrix[$cat->id]['lock_reason'] ?? 'Terkunci';
+                        @endphp
+                        <option value="{{ $cat->id }}" {{ ! $shareStageUnlocked ? 'disabled' : '' }}>
+                            Tahap: {{ $cat->name }} (Bobot: {{ number_format($cat->weight_percentage, 0) }}%){{ ! $shareStageUnlocked ? ' [🔒 ' . $shareLockReason . ']' : '' }}
                         </option>
                     @endforeach
                 </select>

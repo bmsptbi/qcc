@@ -117,6 +117,98 @@
                 </div>
             </div>
 
+            <!-- Batas Nilai Lolos per Tahap & Penilaian Bertahap -->
+            <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 pb-3">
+                    <div>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                            Penilaian Bertahap &amp; Batas Nilai Lolos per Tahap
+                        </h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">
+                            Atur nilai minimum rata-rata tertimbang (skala 0 - 100) agar circle lolos dan dapat melanjutkan ke tahap penilaian berikutnya.
+                        </p>
+                    </div>
+
+                    @if(count($availableSettingYears) > 1)
+                        <div class="flex items-center gap-1.5 flex-shrink-0">
+                            @foreach($availableSettingYears as $yr)
+                                <a href="{{ route('admin.settings.index', ['year' => $yr]) }}"
+                                    class="px-2.5 py-1 rounded-lg text-xs font-bold border transition {{ (int) $selectedYear === (int) $yr ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100' }}">
+                                    {{ $yr }}
+                                </a>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                <!-- Toggle Sequential Stage Lock -->
+                <label class="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200 cursor-pointer hover:border-indigo-300 transition">
+                    <input type="checkbox" name="sequential_stage_assessment" value="1"
+                        {{ old('sequential_stage_assessment', $sequentialStageAssessment) ? 'checked' : '' }}
+                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <div>
+                        <span class="text-xs sm:text-sm font-bold text-slate-900 block">
+                            Wajibkan Penilaian Bertahap (Sequential)
+                        </span>
+                        <span class="text-[11px] text-slate-500 block mt-0.5 leading-relaxed">
+                            Jika aktif, tahap berikutnya (misal Tahap 2) belum bisa dinilai atau dibagikan link-nya sebelum tahap sebelumnya selesai dinilai dan mencapai batas nilai lolosnya.
+                        </span>
+                    </div>
+                </label>
+
+                <!-- Passing Score Inputs per Stage -->
+                @if($stages->isNotEmpty())
+                    <div class="space-y-2.5">
+                        @foreach($stages as $idx => $stage)
+                            <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="w-5 h-5 rounded-md bg-indigo-100 text-indigo-700 font-black text-[11px] flex items-center justify-center flex-shrink-0">
+                                            {{ $idx + 1 }}
+                                        </span>
+                                        <span class="text-xs sm:text-sm font-bold text-slate-900">
+                                            {{ $stage->name }}
+                                        </span>
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
+                                            Bobot {{ number_format($stage->weight_percentage, 0) }}%
+                                        </span>
+                                    </div>
+                                    @if($stage->description)
+                                        <p class="text-[11px] text-slate-400 mt-0.5 truncate">{{ $stage->description }}</p>
+                                    @endif
+                                </div>
+
+                                <div class="flex items-center gap-2 flex-shrink-0">
+                                    <label for="stage_min_{{ $stage->id }}" class="text-[11px] font-bold text-slate-600 whitespace-nowrap">
+                                        Batas Lolos:
+                                    </label>
+                                    <div class="relative w-32">
+                                        <input type="number"
+                                            id="stage_min_{{ $stage->id }}"
+                                            name="stage_min_passing_scores[{{ $stage->id }}]"
+                                            value="{{ old('stage_min_passing_scores.' . $stage->id, $stage->min_passing_score !== null ? (float) $stage->min_passing_score : '') }}"
+                                            step="0.01" min="0" max="100"
+                                            placeholder="0 (Bebas)"
+                                            class="w-full px-3 py-1.5 pr-11 rounded-xl bg-slate-50 focus:bg-white border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-900 font-black text-xs sm:text-sm font-mono">
+                                        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-[10px] font-bold text-slate-400">
+                                            / 100
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                    <p class="text-[11px] text-slate-500">
+                        Kosongkan (atau isi <strong>0</strong>) jika tahap tersebut cukup memiliki penilaian tanpa syarat nilai minimum.
+                    </p>
+                @else
+                    <div class="p-4 rounded-xl bg-white border border-dashed border-slate-200 text-xs text-slate-500 text-center">
+                        Belum ada tahapan kriteria untuk tahun {{ $selectedYear }}.
+                    </div>
+                @endif
+            </div>
+
             <div class="flex items-center justify-end gap-3 pt-2">
                 <a href="{{ route('qcc.index') }}" class="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 font-bold text-xs transition">
                     Batal

@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
-#[Fillable(['year', 'name', 'stage', 'weight_percentage', 'display_order', 'description'])]
+#[Fillable(['year', 'name', 'stage', 'weight_percentage', 'min_passing_score', 'display_order', 'description'])]
 class CriteriaCategory extends Model
 {
     /** @use HasFactory<CriteriaCategoryFactory> */
@@ -29,8 +31,21 @@ class CriteriaCategory extends Model
         return [
             'year' => 'integer',
             'weight_percentage' => 'decimal:2',
+            'min_passing_score' => 'decimal:2',
             'display_order' => 'integer',
         ];
+    }
+
+    /**
+     * Pastikan kolom min_passing_score tersedia secara idempoten.
+     */
+    public static function ensurePassingScoreColumn(): void
+    {
+        if (Schema::hasTable('criteria_categories') && ! Schema::hasColumn('criteria_categories', 'min_passing_score')) {
+            Schema::table('criteria_categories', function (Blueprint $table) {
+                $table->decimal('min_passing_score', 5, 2)->nullable()->after('weight_percentage');
+            });
+        }
     }
 
     public function criteria(): HasMany

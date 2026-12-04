@@ -236,6 +236,128 @@
                 </div>
             </div>
         </div>
+
+        @if(! empty($stageProgressSummary))
+        <!-- 3. Dashboard Progres Tahapan Penilaian (Bertahap & Batas Lolos) -->
+        <div class="mt-4 sm:mt-5 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 to-emerald-500 text-white flex items-center justify-center font-bold text-sm shadow-xs shadow-indigo-500/20">
+                        🎯
+                    </div>
+                    <div>
+                        <h3 class="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
+                            Dashboard Tahapan Penilaian &amp; Kelulusan
+                        </h3>
+                        <p class="text-[11px] text-slate-400 font-medium">
+                            Monitoring kelolosan bertahap antar tahapan penilaian ({{ $activeYear !== 'all' ? 'Tahun ' . $activeYear : 'Periode Aktif' }})
+                        </p>
+                    </div>
+                </div>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold self-start sm:self-auto {{ $sequentialStageEnabled ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
+                    <span>{{ $sequentialStageEnabled ? '🔒 Penilaian Bertahap Aktif' : 'Penilaian Paralel / Bebas' }}</span>
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-{{ min(3, max(1, count($stageProgressSummary))) }} gap-3.5 sm:gap-4">
+                @foreach($stageProgressSummary as $stg)
+                    @php
+                        $totalInScope = max(1, (int) ($stats['total'] ?? 0));
+                        $passedPct = round(($stg['passed_count'] / $totalInScope) * 100, 1);
+                        $failedPct = round(($stg['failed_count'] / $totalInScope) * 100, 1);
+                        $readyPct = round(($stg['ready_count'] / $totalInScope) * 100, 1);
+                        $isThisStageFiltered = (int) ($filterStageId ?? 0) === (int) $stg['id'];
+                    @endphp
+                    <div class="rounded-2xl border {{ $isThisStageFiltered ? 'border-blue-400 ring-2 ring-blue-100 bg-blue-50/20' : 'border-slate-200/80 bg-slate-50/60' }} p-4 space-y-3 flex flex-col justify-between">
+                        <div class="space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="w-5 h-5 rounded-md bg-slate-900 text-white text-[11px] font-black flex items-center justify-center flex-shrink-0">
+                                            {{ $stg['order'] }}
+                                        </span>
+                                        <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 truncate" title="{{ $stg['name'] }}">
+                                            {{ $stg['name'] }}
+                                        </h4>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                                        <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
+                                            Bobot {{ number_format($stg['weight'], 0) }}%
+                                        </span>
+                                        <span class="px-1.5 py-0.5 rounded {{ $stg['min_passing_score'] !== null ? 'bg-indigo-50 border border-indigo-200 text-indigo-700' : 'bg-slate-100 border border-slate-200 text-slate-500' }} text-[10px] font-bold">
+                                            {{ $stg['min_passing_score'] !== null ? 'Lolos ≥ ' . number_format($stg['min_passing_score'], 0) : 'Tanpa Batas Min.' }}
+                                        </span>
+                                    </div>
+                                </div>
+                                @auth
+                                    <div class="text-right flex-shrink-0">
+                                        <span class="text-[9px] font-bold uppercase text-slate-400 block">Rata-rata</span>
+                                        <span class="text-sm font-black text-blue-700">
+                                            {{ $stg['avg_score'] !== null ? number_format($stg['avg_score'], 2) : '-' }}
+                                        </span>
+                                    </div>
+                                @endauth
+                            </div>
+
+                            <!-- Segmented Stage Funnel Bar -->
+                            <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden flex">
+                                @if($stg['passed_count'] > 0)
+                                    <div class="bg-emerald-500 h-full" style="width: {{ $passedPct }}%" title="Lolos: {{ $stg['passed_count'] }}"></div>
+                                @endif
+                                @if($stg['failed_count'] > 0)
+                                    <div class="bg-rose-500 h-full" style="width: {{ $failedPct }}%" title="Tidak Lolos: {{ $stg['failed_count'] }}"></div>
+                                @endif
+                                @if($stg['ready_count'] > 0)
+                                    <div class="bg-sky-500 h-full" style="width: {{ $readyPct }}%" title="Siap Dinilai: {{ $stg['ready_count'] }}"></div>
+                                @endif
+                            </div>
+                        </div>
+
+                        <!-- Clickable Stage Status Filter Counters -->
+                        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                            <a href="{{ route('qcc.index', array_merge(request()->except(['stage_id', 'stage_status', 'page']), ($isThisStageFiltered && $filterStageStatus === 'passed') ? [] : ['stage_id' => $stg['id'], 'stage_status' => 'passed'])) }}#daftar-circle"
+                                class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'passed') ? 'bg-emerald-600 text-white border-emerald-600 font-bold' : 'bg-white hover:bg-emerald-50 text-slate-700 border-slate-200/90' }}">
+                                <span class="flex items-center gap-1.5 font-semibold">
+                                    <span class="w-2 h-2 rounded-full {{ ($isThisStageFiltered && $filterStageStatus === 'passed') ? 'bg-white' : 'bg-emerald-500' }}"></span>
+                                    <span>Lolos</span>
+                                </span>
+                                <span class="font-black">{{ $stg['passed_count'] }}</span>
+                            </a>
+
+                            @if($stg['min_passing_score'] !== null)
+                                <a href="{{ route('qcc.index', array_merge(request()->except(['stage_id', 'stage_status', 'page']), ($isThisStageFiltered && $filterStageStatus === 'failed') ? [] : ['stage_id' => $stg['id'], 'stage_status' => 'failed'])) }}#daftar-circle"
+                                    class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'failed') ? 'bg-rose-600 text-white border-rose-600 font-bold' : 'bg-white hover:bg-rose-50 text-slate-700 border-slate-200/90' }}">
+                                    <span class="flex items-center gap-1.5 font-semibold">
+                                        <span class="w-2 h-2 rounded-full {{ ($isThisStageFiltered && $filterStageStatus === 'failed') ? 'bg-white' : 'bg-rose-500' }}"></span>
+                                        <span>Tdk Lolos</span>
+                                    </span>
+                                    <span class="font-black">{{ $stg['failed_count'] }}</span>
+                                </a>
+                            @endif
+
+                            <a href="{{ route('qcc.index', array_merge(request()->except(['stage_id', 'stage_status', 'page']), ($isThisStageFiltered && $filterStageStatus === 'ready') ? [] : ['stage_id' => $stg['id'], 'stage_status' => 'ready'])) }}#daftar-circle"
+                                class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'ready') ? 'bg-sky-600 text-white border-sky-600 font-bold' : 'bg-white hover:bg-sky-50 text-slate-700 border-slate-200/90' }}">
+                                <span class="flex items-center gap-1.5 font-semibold">
+                                    <span class="w-2 h-2 rounded-full {{ ($isThisStageFiltered && $filterStageStatus === 'ready') ? 'bg-white' : 'bg-sky-500' }}"></span>
+                                    <span>Siap Nilai</span>
+                                </span>
+                                <span class="font-black">{{ $stg['ready_count'] }}</span>
+                            </a>
+
+                            <a href="{{ route('qcc.index', array_merge(request()->except(['stage_id', 'stage_status', 'page']), ($isThisStageFiltered && $filterStageStatus === 'locked') ? [] : ['stage_id' => $stg['id'], 'stage_status' => 'locked'])) }}#daftar-circle"
+                                class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'locked') ? 'bg-slate-700 text-white border-slate-700 font-bold' : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200/90' }} {{ $stg['min_passing_score'] === null ? 'col-span-2' : '' }}">
+                                <span class="flex items-center gap-1.5 font-semibold">
+                                    <span class="w-2 h-2 rounded-full {{ ($isThisStageFiltered && $filterStageStatus === 'locked') ? 'bg-white' : 'bg-slate-400' }}"></span>
+                                    <span>Terkunci</span>
+                                </span>
+                                <span class="font-black">{{ $stg['locked_count'] }}</span>
+                            </a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
     </div>
 
     <!-- Filter & Search Bar -->
@@ -251,10 +373,14 @@
             </div>
 
             <div class="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
-                <!-- Sorting State Preservation (hanya jika ada sort eksplisit) -->
+                <!-- Sorting & Stage Filter State Preservation -->
                 @if(request()->filled('sort'))
                     <input type="hidden" name="sort" value="{{ request('sort') }}">
                     <input type="hidden" name="direction" value="{{ request('direction', 'asc') }}">
+                @endif
+                @if(! empty($filterStageId) && ! empty($filterStageStatus))
+                    <input type="hidden" name="stage_id" value="{{ $filterStageId }}">
+                    <input type="hidden" name="stage_status" value="{{ $filterStageStatus }}">
                 @endif
 
                 <!-- Year Period Filter -->
@@ -310,7 +436,7 @@
                     </div>
                 </div>
 
-                @if(request()->anyFilled(['search', 'category', 'department', 'status']))
+                @if(request()->anyFilled(['search', 'category', 'department', 'status', 'stage_id', 'stage_status']))
                     <a href="{{ route('qcc.index', request()->only(['sort', 'direction'])) }}" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 transition whitespace-nowrap">
                         Reset
                     </a>
@@ -321,7 +447,7 @@
 
     <!-- Circles List (Compact Table View) -->
     <div class="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden mb-6">
-        <div class="px-4 py-3 sm:px-5 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/60">
+        <div class="px-4 py-3 sm:px-5 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/60 flex-wrap">
             <div class="flex items-center gap-2">
                 <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
                 <h3 class="text-xs sm:text-sm font-extrabold text-slate-800 uppercase tracking-wider">
@@ -331,12 +457,29 @@
                     {{ $circles->count() }} @if($circles->count() !== $stats['total']) dari {{ $stats['total'] }} @endif Circle
                 </span>
             </div>
-            @if(request()->filled('status'))
-                <div class="flex items-center gap-2">
-                    <span class="text-xs text-slate-500 font-medium hidden sm:inline">
-                        Status aktif: <strong class="text-slate-800 uppercase">{{ request('status') }}</strong>
-                    </span>
-                    <a href="{{ route('qcc.index', request()->except(['status', 'page'])) }}" class="text-[11px] font-bold text-rose-600 hover:text-rose-800 hover:underline">
+            @if(request()->filled('status') || (! empty($filterStageId) && ! empty($filterStageStatus)))
+                <div class="flex items-center gap-2 flex-wrap">
+                    @if(request()->filled('status'))
+                        <span class="text-xs text-slate-500 font-medium">
+                            Status: <strong class="text-slate-800 uppercase">{{ request('status') }}</strong>
+                        </span>
+                    @endif
+                    @if(! empty($filterStageId) && ! empty($filterStageStatus))
+                        @php
+                            $filteredStageName = $stageProgressSummary[$filterStageId]['name'] ?? 'Tahap';
+                            $stageStatusLabel = match ($filterStageStatus) {
+                                'passed' => 'Lolos',
+                                'failed' => 'Tidak Lolos',
+                                'ready' => 'Siap Dinilai',
+                                'locked' => 'Terkunci',
+                                default => $filterStageStatus,
+                            };
+                        @endphp
+                        <span class="text-xs text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md font-bold">
+                            {{ $filteredStageName }}: {{ $stageStatusLabel }}
+                        </span>
+                    @endif
+                    <a href="{{ route('qcc.index', request()->except(['status', 'stage_id', 'stage_status', 'page'])) }}" class="text-[11px] font-bold text-rose-600 hover:text-rose-800 hover:underline">
                         Hapus Filter
                     </a>
                 </div>
@@ -485,6 +628,43 @@
                                         </span>
                                     </div>
                                 @endif
+
+                                @php
+                                    $rowStageStatuses = $circle->getAttribute('stage_statuses') ?? [];
+                                @endphp
+                                @if(! empty($rowStageStatuses))
+                                    <div class="mt-1.5 flex items-center justify-center gap-1 flex-wrap">
+                                        @foreach(array_values($rowStageStatuses) as $idx => $st)
+                                            @php
+                                                $pillClass = match ($st['bucket']) {
+                                                    'passed' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                                                    'failed' => 'bg-rose-50 text-rose-700 border-rose-200',
+                                                    'ready' => 'bg-sky-50 text-sky-700 border-sky-200',
+                                                    default => 'bg-slate-100 text-slate-400 border-slate-200',
+                                                };
+                                                $pillIcon = match ($st['bucket']) {
+                                                    'passed' => '✓',
+                                                    'failed' => '✕',
+                                                    'ready' => '●',
+                                                    default => '🔒',
+                                                };
+                                                $statusText = match ($st['bucket']) {
+                                                    'passed' => 'Lolos',
+                                                    'failed' => 'Tidak Lolos',
+                                                    'ready' => 'Siap Dinilai',
+                                                    default => $st['lock_reason'] ?: 'Terkunci',
+                                                };
+                                                $scoreTip = (Auth::check() && $st['average'] !== null)
+                                                    ? ' (Nilai: ' . number_format($st['average'], 2) . ')'
+                                                    : '';
+                                            @endphp
+                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $pillClass }}"
+                                                title="Tahap {{ $idx + 1 }} ({{ $st['stage_name'] }}): {{ $statusText }}{{ $scoreTip }}">
+                                                T{{ $idx + 1 }} {{ $pillIcon }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
 
                             <!-- Aksi -->
@@ -507,7 +687,12 @@
 
                                     @if(Auth::check() && (Auth::user()->role === 'admin' || Auth::user()->hasRole('admin')) && in_array($circle->status, ['verified', 'evaluating', 'evaluated']))
                                         <button type="button" 
-                                            onclick="openShareModalForCircle({{ $circle->id }}, '{{ addslashes($circle->circle_name) }}', '{{ $circle->circle_code }}', '{{ addslashes($circle->theme_title) }}')"
+                                            onclick="openShareModalForCircle(this)"
+                                            data-id="{{ $circle->id }}"
+                                            data-name="{{ $circle->circle_name }}"
+                                            data-code="{{ $circle->circle_code }}"
+                                            data-theme="{{ $circle->theme_title }}"
+                                            data-stage-statuses="{{ json_encode($rowStageStatuses) }}"
                                             class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs transition inline-flex items-center gap-1 shadow-2xs"
                                             title="Buat Link & QR Code Penilaian Juri">
                                             <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -570,11 +755,13 @@
                     Tahap yang Ditampilkan ke Juri:
                 </label>
                 <select id="share_stage_select" onchange="updateGeneratedShareUrl()" 
-                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
+                    class="no-search w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white font-semibold text-slate-800 focus:outline-none focus:border-blue-500">
                     <option value="" selected>-- Pilih Tahap Penilaian (Belum Dipilih) --</option>
-                    <option value="all">Semua Tahap Penilaian (Lengkap)</option>
+                    @if(! ($sequentialStageEnabled ?? true))
+                        <option value="all">Semua Tahap Penilaian (Lengkap)</option>
+                    @endif
                     @foreach($criteriaStages as $cat)
-                        <option value="{{ $cat->id }}">
+                        <option value="{{ $cat->id }}" data-base-label="Tahap: {{ $cat->name }} (Bobot: {{ number_format($cat->weight_percentage, 0) }}%)">
                             Tahap: {{ $cat->name }} (Bobot: {{ number_format($cat->weight_percentage, 0) }}%)
                         </option>
                     @endforeach
@@ -694,12 +881,44 @@
         updateGeneratedShareUrl();
     }
 
-    function openShareModalForCircle(id, name, code, theme) {
+    function openShareModalForCircle(btnOrId, name, code, theme) {
+        let id = btnOrId;
+        let stageStatuses = {};
+        if (typeof btnOrId === 'object' && btnOrId !== null && btnOrId.dataset) {
+            id = btnOrId.dataset.id;
+            name = btnOrId.dataset.name;
+            code = btnOrId.dataset.code;
+            theme = btnOrId.dataset.theme;
+            try {
+                stageStatuses = JSON.parse(btnOrId.dataset.stageStatuses || '{}');
+            } catch (e) {
+                stageStatuses = {};
+            }
+        }
         currentCircle = { id, name, code, theme };
         const nameEl = document.getElementById('share_circle_name');
         const themeEl = document.getElementById('share_circle_theme');
         if (nameEl) nameEl.innerText = name + ' (' + code + ')';
         if (themeEl) themeEl.innerText = '"' + theme + '"';
+
+        const stageSelect = document.getElementById('share_stage_select');
+        if (stageSelect) {
+            Array.from(stageSelect.options).forEach(opt => {
+                if (!opt.value || opt.value === 'all') return;
+                const baseLabel = opt.dataset.baseLabel || opt.textContent;
+                const st = stageStatuses[opt.value];
+                if (st && st.is_unlocked === false) {
+                    opt.disabled = true;
+                    opt.textContent = `${baseLabel} [🔒 ${st.lock_reason || 'Terkunci'}]`;
+                } else {
+                    opt.disabled = false;
+                    opt.textContent = baseLabel;
+                }
+            });
+            if (stageSelect.tomselect) {
+                stageSelect.tomselect.sync();
+            }
+        }
         
         resetShareModal();
 
