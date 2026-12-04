@@ -236,15 +236,21 @@
                             </div>
 
                             <!-- Action Buttons: Toggle Enable/Disable, Edit & Delete Criterion -->
-                            <div class="flex items-center gap-1.5 flex-shrink-0">
-                                <form method="POST" action="{{ route('admin.criteria.toggle-status', $crit) }}">
+                            <div class="flex items-center gap-2 flex-shrink-0">
+                                <form method="POST" action="{{ route('admin.criteria.toggle-status', $crit) }}" onsubmit="sessionStorage.setItem('criteria_scroll_y', window.scrollY)" class="flex items-center">
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit"
-                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition inline-flex items-center gap-1.5 {{ $crit->is_active ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200' : 'bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200 hover:border-emerald-200' }}"
+                                        role="switch"
+                                        aria-checked="{{ $crit->is_active ? 'true' : 'false' }}"
+                                        class="group inline-flex items-center gap-2 focus:outline-none"
                                         title="{{ $crit->is_active ? 'Klik untuk menonaktifkan (Disable) kriteria ini' : 'Klik untuk mengaktifkan (Enable) kriteria ini' }}">
-                                        <span class="w-2 h-2 rounded-full {{ $crit->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
-                                        <span>{{ $crit->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                        <span class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out {{ $crit->is_active ? 'bg-emerald-500 group-hover:bg-emerald-600' : 'bg-slate-300 group-hover:bg-slate-400' }}">
+                                            <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out {{ $crit->is_active ? 'translate-x-4' : 'translate-x-0' }}"></span>
+                                        </span>
+                                        <span class="text-[11px] font-bold hidden sm:inline {{ $crit->is_active ? 'text-emerald-700' : 'text-slate-400' }}">
+                                            {{ $crit->is_active ? 'Aktif' : 'Nonaktif' }}
+                                        </span>
                                     </button>
                                 </form>
 
@@ -801,6 +807,14 @@
     function closeCopyCriteriaModal() {
         document.getElementById('copyCriteriaModal').classList.add('hidden');
     }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const savedScrollY = sessionStorage.getItem('criteria_scroll_y');
+        if (savedScrollY !== null) {
+            window.scrollTo(0, parseInt(savedScrollY, 10) || 0);
+            sessionStorage.removeItem('criteria_scroll_y');
+        }
+    });
 
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
