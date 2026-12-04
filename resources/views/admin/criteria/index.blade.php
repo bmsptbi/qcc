@@ -49,8 +49,14 @@
 
             <div class="px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-right">
                 <span class="text-[10px] font-bold uppercase text-slate-400 block">Total Butir</span>
-                <span class="text-base font-black text-slate-900">
+                <span class="text-base font-black text-slate-900 leading-tight block">
                     {{ $totalCriteria }} Butir
+                </span>
+                <span class="text-[10px] font-bold text-slate-500">
+                    <span class="text-emerald-600">{{ $totalActiveCriteria }} Aktif</span>
+                    @if($totalInactiveCriteria > 0)
+                        &bull; <span class="text-rose-600">{{ $totalInactiveCriteria }} Nonaktif</span>
+                    @endif
                 </span>
             </div>
 
@@ -74,17 +80,85 @@
         </div>
     @endif
 
+    <!-- Filter & Pencarian Kriteria -->
+    <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs mb-6">
+        <form method="GET" action="{{ route('admin.criteria.index') }}" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <input type="hidden" name="year" value="{{ $selectedYear }}">
+
+            <!-- Cari Kode / Judul / Panduan -->
+            <div class="sm:col-span-5 relative">
+                <input type="text" name="search" value="{{ $filterSearch }}"
+                    placeholder="Cari kode, judul kriteria, atau panduan rubrik..."
+                    class="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:border-blue-500">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+            </div>
+
+            <!-- Filter Tahap / Kategori -->
+            <div class="sm:col-span-3">
+                <select name="category_id" onchange="this.form.submit()"
+                    class="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/50 font-semibold text-slate-700 focus:bg-white focus:outline-none focus:border-blue-500">
+                    <option value="">Semua Tahap ({{ $categories->count() }})</option>
+                    @foreach($categories as $catOption)
+                        <option value="{{ $catOption->id }}" {{ (int) $filterCategoryId === (int) $catOption->id ? 'selected' : '' }}>
+                            {{ $catOption->name }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <!-- Filter Status Enable/Disable -->
+            <div class="sm:col-span-2">
+                <select name="status" onchange="this.form.submit()"
+                    class="no-search w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-slate-50/50 font-semibold text-slate-700 focus:bg-white focus:outline-none focus:border-blue-500">
+                    <option value="all" {{ $filterStatus === 'all' ? 'selected' : '' }}>Semua Status</option>
+                    <option value="active" {{ $filterStatus === 'active' ? 'selected' : '' }}>Aktif ({{ $totalActiveCriteria }})</option>
+                    <option value="inactive" {{ $filterStatus === 'inactive' ? 'selected' : '' }}>Nonaktif ({{ $totalInactiveCriteria }})</option>
+                </select>
+            </div>
+
+            <!-- Tombol Filter & Reset -->
+            <div class="sm:col-span-2 flex items-center gap-2">
+                <button type="submit" class="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition shadow-2xs">
+                    Filter
+                </button>
+                @if($filterCategoryId || $filterStatus !== 'all' || $filterSearch !== '')
+                    <a href="{{ route('admin.criteria.index', ['year' => $selectedYear]) }}"
+                        class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs transition text-center"
+                        title="Reset Filter">
+                        Reset
+                    </a>
+                @endif
+            </div>
+        </form>
+    </div>
+
     <!-- Daftar Tahapan & Butir Kriteria (Full Width) -->
     <div class="space-y-6">
-        @forelse($categories as $category)
+        @forelse($displayCategories as $item)
+            @php
+                $category = $item['category'];
+                $criteriaList = $item['criteria'];
+                $activeCount = $item['active_count'];
+                $inactiveCount = $item['inactive_count'];
+            @endphp
             <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden">
                 
                 <!-- Category Header with Add Criterion, Edit & Delete Buttons -->
                 <div class="p-4 sm:p-5 bg-gradient-to-r from-slate-900 to-indigo-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
                             <h3 class="text-base font-bold tracking-tight">{{ $category->name }}</h3>
+                            <span class="px-2 py-0.5 rounded-md bg-white/10 text-slate-200 text-[10px] font-bold">
+                                {{ $activeCount }} Aktif
+                            </span>
+                            @if($inactiveCount > 0)
+                                <span class="px-2 py-0.5 rounded-md bg-rose-500/25 text-rose-200 border border-rose-400/30 text-[10px] font-bold">
+                                    {{ $inactiveCount }} Nonaktif
+                                </span>
+                            @endif
                         </div>
                         @if($category->description)
                             <p class="text-[11px] text-slate-300 mt-0.5 line-clamp-1">{{ $category->description }}</p>
@@ -131,36 +205,49 @@
 
                 <!-- Criteria List -->
                 <div class="divide-y divide-slate-100 p-4 sm:p-6 space-y-4">
-                    @forelse($category->criteria as $crit)
-                        <div class="pt-4 first:pt-0 flex items-start justify-between gap-3">
+                    @forelse($criteriaList as $crit)
+                        <div class="pt-4 first:pt-0 flex items-start justify-between gap-3 {{ ! $crit->is_active ? 'opacity-70' : '' }}">
                             <div class="space-y-1 flex-1">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="px-2 py-0.5 rounded-md text-xs font-black bg-blue-100 text-blue-800">
+                                    <span class="px-2 py-0.5 rounded-md text-xs font-black {{ $crit->is_active ? 'bg-blue-100 text-blue-800' : 'bg-slate-200 text-slate-600' }}">
                                         {{ $crit->code }}
                                     </span>
-                                    <h4 class="text-sm font-bold text-slate-900">
+                                    <h4 class="text-sm font-bold {{ $crit->is_active ? 'text-slate-900' : 'text-slate-500 line-through' }}">
                                         {{ $crit->title }}
                                     </h4>
-                                    @if($crit->weight !== null)
+                                    @if(! $crit->is_active)
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/70" title="Kriteria dinonaktifkan (tidak muncul di form penilaian & tidak masuk perhitungan)">
+                                            Nonaktif (0.0%)
+                                        </span>
+                                    @elseif($crit->weight !== null)
                                         <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/60" title="Bobot diatur manual">
-                                            Bobot: {{ number_format($crit->effective_weight, 1) }}% (Manual)
+                                            Bobot: {{ number_format($crit->effective_weight, 1) }}% ({{ round((float) $crit->weight, 1) != round($crit->effective_weight, 1) ? 'Manual ' . number_format($crit->weight, 1) . '%' : 'Manual' }})
                                         </span>
                                     @else
-                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60" title="Bobot dihitung proporsional dari sisa bobot kategori">
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60" title="Bobot dihitung proporsional dari butir aktif pada tahap ini">
                                             Bobot: {{ number_format($crit->effective_weight, 1) }}% (Auto)
                                         </span>
                                     @endif
                                 </div>
 
                                 @if($crit->guidelines)
-                                    <p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 leading-relaxed">
-                                        {{ $crit->guidelines }}
-                                    </p>
+                                    <p class="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-xl border border-slate-100 leading-relaxed whitespace-pre-line">{{ $crit->guidelines }}</p>
                                 @endif
                             </div>
 
-                            <!-- Action Buttons: Edit & Delete Criterion -->
+                            <!-- Action Buttons: Toggle Enable/Disable, Edit & Delete Criterion -->
                             <div class="flex items-center gap-1.5 flex-shrink-0">
+                                <form method="POST" action="{{ route('admin.criteria.toggle-status', $crit) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit"
+                                        class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition inline-flex items-center gap-1.5 {{ $crit->is_active ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200' : 'bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200 hover:border-emerald-200' }}"
+                                        title="{{ $crit->is_active ? 'Klik untuk menonaktifkan (Disable) kriteria ini' : 'Klik untuk mengaktifkan (Enable) kriteria ini' }}">
+                                        <span class="w-2 h-2 rounded-full {{ $crit->is_active ? 'bg-emerald-500' : 'bg-slate-400' }}"></span>
+                                        <span>{{ $crit->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                                    </button>
+                                </form>
+
                                 <button type="button" 
                                     onclick="openEditCriterionModal(this)" 
                                     data-id="{{ $crit->id }}"
@@ -169,6 +256,7 @@
                                     data-title="{{ $crit->title }}"
                                     data-weight="{{ $crit->weight !== null ? $crit->weight : '' }}"
                                     data-guidelines="{{ $crit->guidelines ?? '' }}"
+                                    data-is-active="{{ $crit->is_active ? '1' : '0' }}"
                                     class="p-1.5 text-slate-400 hover:text-blue-600 transition" title="Ubah Kriteria">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
@@ -188,20 +276,24 @@
                         </div>
                     @empty
                         <div class="text-center py-6 text-slate-400 text-xs">
-                            <p>Belum ada kriteria di kategori ini.</p>
-                            <div class="mt-2.5">
-                                <button type="button" onclick="openCreateCriterionModal({{ $category->id }})" 
-                                    class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs inline-flex items-center gap-1.5 transition">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
-                                    </svg>
-                                    <span>+ Tambah Kriteria</span>
-                                </button>
-                            </div>
+                            @if($filterStatus !== 'all' || $filterSearch !== '')
+                                <p>Tidak ada butir kriteria yang cocok dengan filter pada tahap ini.</p>
+                            @else
+                                <p>Belum ada kriteria di kategori ini.</p>
+                                <div class="mt-2.5">
+                                    <button type="button" onclick="openCreateCriterionModal({{ $category->id }})" 
+                                        class="px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs inline-flex items-center gap-1.5 transition">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
+                                        </svg>
+                                        <span>+ Tambah Kriteria</span>
+                                    </button>
+                                </div>
+                            @endif
                         </div>
                     @endforelse
 
-                    @if($category->criteria->isNotEmpty())
+                    @if($category->criteria->isNotEmpty() && $filterStatus === 'all' && $filterSearch === '')
                         <div class="pt-2">
                             <button type="button" onclick="openCreateCriterionModal({{ $category->id }})" 
                                 class="w-full py-2.5 rounded-2xl border border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/50 text-slate-600 hover:text-blue-700 text-xs font-bold transition flex items-center justify-center gap-1.5 group">
@@ -386,8 +478,8 @@
 
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Urutan Tampil</label>
-                    <input type="number" name="display_order" value="1" min="1"
+                    <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Urutan Tampil <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                    <input type="number" name="display_order" min="1" placeholder="Otomatis"
                         class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500">
                 </div>
                 <div>
@@ -505,6 +597,14 @@
             <div>
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Panduan Rubrik Penilaian</label>
                 <textarea id="edit_crit_guidelines" name="guidelines" rows="3" class="w-full p-3 rounded-2xl border border-slate-200 text-xs"></textarea>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Status Kriteria</label>
+                <select id="edit_crit_is_active" name="is_active" class="no-search w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+                    <option value="1">Aktif (Enable &mdash; Tampil &amp; Dihitung)</option>
+                    <option value="0">Nonaktif (Disable &mdash; Disembunyikan &amp; Tidak Dihitung)</option>
+                </select>
             </div>
 
             <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
@@ -654,7 +754,7 @@
         document.getElementById('editCategoryModal').classList.add('hidden');
     }
 
-    function openEditCriterionModal(btnOrId, categoryId, code, title, weight, guidelines) {
+    function openEditCriterionModal(btnOrId, categoryId, code, title, weight, guidelines, isActive) {
         let id = btnOrId;
         if (typeof btnOrId === 'object' && btnOrId !== null && btnOrId.dataset) {
             id = btnOrId.dataset.id;
@@ -663,12 +763,14 @@
             title = btnOrId.dataset.title;
             weight = btnOrId.dataset.weight;
             guidelines = btnOrId.dataset.guidelines;
+            isActive = btnOrId.dataset.isActive;
         }
 
         document.getElementById('edit_crit_code').value = code || '';
         document.getElementById('edit_crit_title').value = title || '';
         document.getElementById('edit_crit_weight').value = (weight !== null && weight !== 'null' && weight !== undefined && weight !== '') ? weight : '';
         document.getElementById('edit_crit_guidelines').value = guidelines || '';
+        document.getElementById('edit_crit_is_active').value = (isActive === '0' || isActive === 0 || isActive === false) ? '0' : '1';
         document.getElementById('editCriterionForm').action = '/admin/criteria/' + id;
         
         const modal = document.getElementById('editCriterionModal');

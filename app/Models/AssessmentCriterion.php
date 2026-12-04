@@ -48,11 +48,26 @@ class AssessmentCriterion extends Model
 
     /**
      * Dapatkan bobot efektif kriteria terhadap parent-nya (berbasis 100% per kategori/tahap).
-     * Jika diisi manual gunakan nilai tersebut, jika blank/null hitung proporsional dari kategori.
+     * Kriteria yang nonaktif memiliki bobot efektif 0.
+     * Jika seluruh kriteria aktif memakai bobot manual dan totalnya tidak 100%, dinormalisasi proporsional.
      */
     public function getEffectiveWeightAttribute(): float
     {
+        if (! $this->is_active) {
+            return 0.0;
+        }
+
         if ($this->weight !== null && (float) $this->weight > 0) {
+            if ($this->category) {
+                $activeCriteria = $this->category->criteria->where('is_active', true);
+                $nullCount = $activeCriteria->whereNull('weight')->count();
+                $explicitSum = $activeCriteria->whereNotNull('weight')->sum(fn ($c) => (float) $c->weight);
+
+                if ($nullCount === 0 && $explicitSum > 0 && abs($explicitSum - 100.0) > 0.001) {
+                    return round(((float) $this->weight / $explicitSum) * 100, 2);
+                }
+            }
+
             return (float) $this->weight;
         }
 

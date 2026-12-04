@@ -322,7 +322,7 @@
                                                 <strong class="font-bold flex items-center gap-1.5 text-xs text-amber-900 mb-1">
                                                     <span>📌</span> Petunjuk / Pedoman Penilaian Butir Ini:
                                                 </strong>
-                                                <span class="text-slate-700 leading-relaxed">{{ $criterion->guidelines }}</span>
+                                                <span class="text-slate-700 leading-relaxed whitespace-pre-line block">{{ $criterion->guidelines }}</span>
                                             </div>
                                             <button type="button" onclick="toggleRubric({{ $criterion->id }})" class="text-amber-700 hover:text-amber-900 font-black text-sm p-1 leading-none">&times;</button>
                                         </div>

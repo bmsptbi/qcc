@@ -71,6 +71,7 @@ Route::prefix('admin')->name('admin.')->middleware('admin')->group(function () {
     Route::post('/criteria', [AdminController::class, 'storeCriterion'])->name('criteria.store');
     Route::post('/criteria/copy', [AdminController::class, 'copyCriteria'])->name('criteria.copy');
     Route::put('/criteria/{criterion}', [AdminController::class, 'updateCriterion'])->name('criteria.update');
+    Route::patch('/criteria/{criterion}/toggle-status', [AdminController::class, 'toggleCriterionStatus'])->name('criteria.toggle-status');
     Route::delete('/criteria/{criterion}', [AdminController::class, 'destroyCriterion'])->name('criteria.destroy');
 
     // System Settings Routes (Admin only)

@@ -1489,19 +1489,47 @@ class AdminController extends Controller
             rsort($allYears);
         }
 
-        $categories = CriteriaCategory::where('year', $selectedYear)
-            ->with(['criteria' => function ($q) {
-                $q->orderBy('display_order', 'asc');
-            }])->orderBy('display_order', 'asc')->get();
-
-        foreach ($categories as $cat) {
-            foreach ($cat->criteria as $crit) {
-                $crit->setRelation('category', $cat);
-            }
-        }
+        $categories = CriteriaCategory::getOrderedForYear($selectedYear, false, null);
 
         $totalWeight = $categories->sum('weight_percentage');
-        $totalCriteria = AssessmentCriterion::whereIn('criteria_category_id', $categories->pluck('id'))->count();
+        $totalCriteria = $categories->sum(fn ($cat) => $cat->criteria->count());
+        $totalActiveCriteria = $categories->sum(fn ($cat) => $cat->criteria->where('is_active', true)->count());
+        $totalInactiveCriteria = $totalCriteria - $totalActiveCriteria;
+
+        $filterCategoryId = $request->filled('category_id') ? (int) $request->query('category_id') : null;
+        $filterStatus = in_array($request->query('status'), ['all', 'active', 'inactive'], true)
+            ? $request->query('status')
+            : 'all';
+        $filterSearch = trim((string) $request->query('search', ''));
+
+        $displayCategories = $categories
+            ->when($filterCategoryId, fn ($col) => $col->where('id', $filterCategoryId))
+            ->map(function ($cat) use ($filterStatus, $filterSearch) {
+                $filtered = $cat->criteria->filter(function ($crit) use ($filterStatus, $filterSearch) {
+                    if ($filterStatus === 'active' && ! $crit->is_active) {
+                        return false;
+                    }
+                    if ($filterStatus === 'inactive' && $crit->is_active) {
+                        return false;
+                    }
+                    if ($filterSearch !== '') {
+                        $haystack = strtolower(($crit->code ?? '').' '.($crit->title ?? '').' '.($crit->guidelines ?? ''));
+
+                        return str_contains($haystack, strtolower($filterSearch));
+                    }
+
+                    return true;
+                })->values();
+
+                return [
+                    'category' => $cat,
+                    'criteria' => $filtered,
+                    'all_count' => $cat->criteria->count(),
+                    'active_count' => $cat->criteria->where('is_active', true)->count(),
+                    'inactive_count' => $cat->criteria->where('is_active', false)->count(),
+                ];
+            })
+            ->values();
 
         // Tahun-tahun yang memiliki kriteria (untuk dropdown sumber salin kriteria)
         $yearsWithCriteria = CriteriaCategory::distinct()->pluck('year')->filter()->map(fn ($y) => (int) $y)->toArray();
@@ -1512,8 +1540,14 @@ class AdminController extends Controller
 
         return view('admin.criteria.index', compact(
             'categories',
+            'displayCategories',
             'totalWeight',
             'totalCriteria',
+            'totalActiveCriteria',
+            'totalInactiveCriteria',
+            'filterCategoryId',
+            'filterStatus',
+            'filterSearch',
             'selectedYear',
             'allYears',
             'yearsWithCriteria'
@@ -1558,6 +1592,7 @@ class AdminController extends Controller
             'min_score' => ['nullable', 'numeric', 'min:0'],
             'max_score' => ['nullable', 'numeric', 'min:0'],
             'display_order' => ['nullable', 'integer'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
 
         $category = CriteriaCategory::findOrFail($validated['criteria_category_id']);
@@ -1584,7 +1619,17 @@ class AdminController extends Controller
             $validated['weight'] = null;
         }
 
+        // Urutan tampil: jika dikosongkan otomatis ditempatkan di urutan terakhir kategori
+        if (empty($validated['display_order'])) {
+            $maxOrder = (int) AssessmentCriterion::where('criteria_category_id', $category->id)->max('display_order');
+            $validated['display_order'] = $maxOrder + 1;
+        }
+
+        $validated['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
+
         AssessmentCriterion::create($validated);
+
+        app(QccAssessmentController::class)->recalculateForYear((int) ($category->year ?? 2026));
 
         return redirect()->route('admin.criteria.index', ['year' => $category->year])
             ->with('success', "Butir kriteria [{$validated['code']}] {$validated['title']} berhasil ditambahkan!");
@@ -1605,10 +1650,7 @@ class AdminController extends Controller
         $toYear = (int) $validated['to_year'];
         $overwrite = $request->boolean('overwrite');
 
-        $sourceCategories = CriteriaCategory::where('year', $fromYear)
-            ->with(['criteria' => fn ($q) => $q->orderBy('display_order', 'asc')])
-            ->orderBy('display_order', 'asc')
-            ->get();
+        $sourceCategories = CriteriaCategory::getOrderedForYear($fromYear, false, null);
 
         if ($sourceCategories->isEmpty()) {
             return back()->with('error', "Tidak ada tahap & kriteria di tahun sumber ({$fromYear}) untuk disalin.");
@@ -1708,6 +1750,7 @@ class AdminController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'guidelines' => ['nullable', 'string'],
             'weight' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
 
         if (empty($validated['code'])) {
@@ -1721,11 +1764,34 @@ class AdminController extends Controller
             $validated['weight'] = null;
         }
 
+        if ($request->has('is_active')) {
+            $validated['is_active'] = $request->boolean('is_active');
+        }
+
         $criterion->update($validated);
-        $year = $criterion->category?->year ?? 2026;
+        $criterion->refresh();
+        $year = (int) ($criterion->category?->year ?? 2026);
+
+        app(QccAssessmentController::class)->recalculateForYear($year);
 
         return redirect()->route('admin.criteria.index', ['year' => $year])
             ->with('success', "Butir kriteria [{$criterion->code}] {$criterion->title} berhasil diperbarui!");
+    }
+
+    /**
+     * Aktifkan atau nonaktifkan butir kriteria (enable / disable) serta hitung ulang bobot & skor
+     */
+    public function toggleCriterionStatus(AssessmentCriterion $criterion): RedirectResponse
+    {
+        $criterion->is_active = ! $criterion->is_active;
+        $criterion->save();
+
+        $year = (int) ($criterion->category?->year ?? 2026);
+        app(QccAssessmentController::class)->recalculateForYear($year);
+
+        $statusLabel = $criterion->is_active ? 'diaktifkan (Enable)' : 'dinonaktifkan (Disable)';
+
+        return back()->with('success', "Butir kriteria [{$criterion->code}] {$criterion->title} berhasil {$statusLabel}. Bobot & skor terkait telah diperbarui.");
     }
 
     /**
@@ -1733,9 +1799,11 @@ class AdminController extends Controller
      */
     public function destroyCriterion(AssessmentCriterion $criterion): RedirectResponse
     {
-        $year = $criterion->category?->year ?? 2026;
+        $year = (int) ($criterion->category?->year ?? 2026);
         $code = $criterion->code;
         $criterion->delete();
+
+        app(QccAssessmentController::class)->recalculateForYear($year);
 
         return redirect()->route('admin.criteria.index', ['year' => $year])
             ->with('success', "Kriteria {$code} berhasil dihapus.");

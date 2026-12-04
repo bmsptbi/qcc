@@ -223,14 +223,7 @@ class QccAssessmentController extends Controller
 
         $myAssessment = $circle->assessments->firstWhere('judge_id', $currentJudgeId);
         $circleYear = (int) ($circle->year ?? 2026);
-        $categories = CriteriaCategory::where('year', $circleYear)->with(['criteria' => function ($q) {
-            $q->where('is_active', true)->orderBy('display_order', 'asc');
-        }])->orderBy('display_order', 'asc')->get();
-        if ($categories->isEmpty()) {
-            $categories = CriteriaCategory::where('year', 2026)->with(['criteria' => function ($q) {
-                $q->where('is_active', true)->orderBy('display_order', 'asc');
-            }])->orderBy('display_order', 'asc')->get();
-        }
+        $categories = CriteriaCategory::getOrderedForYear($circleYear);
         $criteriaStages = $categories;
         $allJudges = User::where(fn ($q) => $q->role('judge')->orWhere(fn ($sq) => $sq->role('admin')))->get();
 
@@ -293,7 +286,7 @@ class QccAssessmentController extends Controller
         $isStageLocked = false;
         $lockedCategory = null;
         if ($activeCategoryId && $activeCategoryId !== 'all') {
-            $lockedCategory = CriteriaCategory::with('criteria')->find($activeCategoryId);
+            $lockedCategory = CriteriaCategory::with(['criteria' => fn ($q) => $q->where('is_active', true)])->find($activeCategoryId);
             if ($lockedCategory) {
                 $isStageLocked = true;
             } else {
@@ -328,21 +321,7 @@ class QccAssessmentController extends Controller
             : $allJudges;
 
         // Get all criteria grouped by category for this circle's year
-        $categoriesWithCriteria = CriteriaCategory::where('year', $circleYear)->with(['criteria' => function ($q) {
-            $q->where('is_active', true)->orderBy('display_order', 'asc');
-        }])->orderBy('display_order', 'asc')->get();
-
-        if ($categoriesWithCriteria->isEmpty()) {
-            $categoriesWithCriteria = CriteriaCategory::where('year', 2026)->with(['criteria' => function ($q) {
-                $q->where('is_active', true)->orderBy('display_order', 'asc');
-            }])->orderBy('display_order', 'asc')->get();
-        }
-
-        foreach ($categoriesWithCriteria as $cat) {
-            foreach ($cat->criteria as $crit) {
-                $crit->setRelation('category', $cat);
-            }
-        }
+        $categoriesWithCriteria = CriteriaCategory::getOrderedForYear($circleYear);
 
         // Ambil data penilaian yang sudah pernah diisi oleh juri aktif
         $existingAssessment = $currentJudge
@@ -507,27 +486,9 @@ class QccAssessmentController extends Controller
             );
         }
 
-        // Hitung akumulasi total skor dan weighted score berdasarkan seluruh butir yang tersimpan pada assessment ini
-        $allAssessmentScores = AssessmentScore::with('criterion.category.criteria')
-            ->where('assessment_id', $assessment->id)
-            ->get();
-
-        $totalScoreRaw = 0;
-        $totalWeightedScore = 0;
-        $countScored = $allAssessmentScores->count();
-
-        foreach ($allAssessmentScores as $item) {
-            $crit = $item->criterion;
-            $score = (float) $item->score;
-            $weightInParent = $crit ? (float) $crit->effective_weight : 1.0;
-            $catWeight = $crit?->category ? (float) $crit->category->weight_percentage : 100.0;
-
-            $totalScoreRaw += $score;
-            $globalContribution = ($score * $weightInParent / 100) * ($catWeight / 100);
-            $totalWeightedScore += $globalContribution;
-        }
-
-        $averageRawScore = $countScored > 0 ? ($totalScoreRaw / $countScored) : 0;
+        // Hitung ulang skor total dan weighted score berdasarkan butir aktif pada assessment ini
+        $this->recalculateSingleAssessment($assessment, false);
+        $assessment->refresh();
 
         // Simpan Catatan & Saran Evaluator per tahap penilaian
         $stageFeedbacksInput = $request->input('stage_feedbacks', []);
@@ -586,8 +547,6 @@ class QccAssessmentController extends Controller
         }
 
         $assessment->update([
-            'total_score' => round($averageRawScore, 2),
-            'weighted_score' => round($totalWeightedScore, 2),
             'feedback_strengths' => $legacyStrengths,
             'feedback_improvements' => $legacyImprovements,
             'status' => $isSubmit ? 'submitted' : 'draft',
@@ -731,13 +690,13 @@ class QccAssessmentController extends Controller
             $catWeight = (float) $cat->weight_percentage;
             $totalWeightSum += $catWeight;
 
-            // 1. Hitung bobot relatif setiap butir penilaian dalam tahap ini (basis 100%)
-            $catCriteriaSum = (float) $catCriteria->sum(fn ($c) => (float) ($c->weight ?? 0));
+            // 1. Hitung bobot relatif setiap butir penilaian aktif dalam tahap ini (basis 100%)
+            $catCriteriaEffSum = (float) $catCriteria->sum(fn ($c) => (float) $c->effective_weight);
             $critCount = $catCriteria->count();
             $criteriaRelWeights = [];
             foreach ($catCriteria as $crit) {
-                if ($catCriteriaSum > 0 && $crit->weight !== null && (float) $crit->weight > 0) {
-                    $criteriaRelWeights[$crit->id] = ((float) $crit->weight / $catCriteriaSum) * 100;
+                if ($catCriteriaEffSum > 0) {
+                    $criteriaRelWeights[$crit->id] = ((float) $crit->effective_weight / $catCriteriaEffSum) * 100;
                 } else {
                     $criteriaRelWeights[$crit->id] = $critCount > 0 ? (100 / $critCount) : 0;
                 }
@@ -1017,15 +976,7 @@ class QccAssessmentController extends Controller
         }
 
         $circleYear = (int) ($circle->year ?? 2026);
-        $categories = CriteriaCategory::where('year', $circleYear)->with(['criteria' => function ($q) {
-            $q->where('is_active', true)->orderBy('display_order', 'asc');
-        }])->orderBy('display_order', 'asc')->get();
-
-        if ($categories->isEmpty()) {
-            $categories = CriteriaCategory::where('year', 2026)->with(['criteria' => function ($q) {
-                $q->where('is_active', true)->orderBy('display_order', 'asc');
-            }])->orderBy('display_order', 'asc')->get();
-        }
+        $categories = CriteriaCategory::getOrderedForYear($circleYear);
 
         $matrixData = $this->buildAssessmentMatrix($circle, $categories);
         $stages = $matrixData['stages'];
@@ -1343,38 +1294,62 @@ class QccAssessmentController extends Controller
     }
 
     /**
-     * Hitung ulang skor total dan skor tertimbang untuk satu baris assessment
+     * Hitung ulang skor total dan skor tertimbang untuk satu baris assessment (hanya dari kriteria aktif)
      */
-    protected function recalculateSingleAssessment(Assessment $assessment): void
+    protected function recalculateSingleAssessment(Assessment $assessment, bool $deleteIfEmpty = true): void
     {
-        $scores = AssessmentScore::with('criterion.category')->where('assessment_id', $assessment->id)->get();
-        if ($scores->isEmpty()) {
+        $scores = AssessmentScore::with('criterion.category.criteria')->where('assessment_id', $assessment->id)->get();
+        if ($scores->isEmpty() && $deleteIfEmpty) {
             $assessment->delete();
 
             return;
         }
 
-        $totalScoreRaw = 0;
-        $totalWeightedScore = 0;
-        $countScored = $scores->count();
+        $activeScores = $scores->filter(fn ($item) => $item->criterion && $item->criterion->is_active);
+        $totalScoreRaw = 0.0;
+        $totalWeightedScore = 0.0;
+        $countScored = $activeScores->count();
 
-        foreach ($scores as $item) {
+        foreach ($activeScores as $item) {
             $crit = $item->criterion;
             $score = (float) $item->score;
-            $weightInParent = $crit ? (float) $crit->effective_weight : 1.0;
-            $catWeight = $crit?->category ? (float) $crit->category->weight_percentage : 100.0;
+            $weightInParent = (float) $crit->effective_weight;
+            $catWeight = $crit->category ? (float) $crit->category->weight_percentage : 100.0;
+
+            $subtotalInParent = ($score * $weightInParent) / 100;
+            if (round((float) $item->weighted_score, 2) !== round($subtotalInParent, 2)) {
+                $item->update(['weighted_score' => round($subtotalInParent, 2)]);
+            }
 
             $totalScoreRaw += $score;
-            $globalContribution = ($score * $weightInParent / 100) * ($catWeight / 100);
+            $globalContribution = $subtotalInParent * ($catWeight / 100);
             $totalWeightedScore += $globalContribution;
         }
 
-        $averageRawScore = $countScored > 0 ? ($totalScoreRaw / $countScored) : 0;
+        $averageRawScore = $countScored > 0 ? ($totalScoreRaw / $countScored) : 0.0;
 
         $assessment->update([
             'total_score' => round($averageRawScore, 2),
             'weighted_score' => round($totalWeightedScore, 2),
         ]);
+    }
+
+    /**
+     * Hitung ulang seluruh nilai assessment & final score circle untuk tahun tertentu (misal saat kriteria di-enable/disable).
+     */
+    public function recalculateForYear(int $year): void
+    {
+        $circles = Circle::where('year', $year)
+            ->whereHas('assessments')
+            ->with('assessments')
+            ->get();
+
+        foreach ($circles as $circle) {
+            foreach ($circle->assessments as $assessment) {
+                $this->recalculateSingleAssessment($assessment, false);
+            }
+            $this->recalculateCircleScoreAndStatus($circle);
+        }
     }
 
     /**
@@ -1388,15 +1363,7 @@ class QccAssessmentController extends Controller
     protected function recalculateCircleScoreAndStatus(Circle $circle): void
     {
         $circleYear = (int) ($circle->year ?? 2026);
-        $categories = CriteriaCategory::where('year', $circleYear)->with(['criteria' => function ($q) {
-            $q->where('is_active', true)->orderBy('display_order', 'asc');
-        }])->orderBy('display_order', 'asc')->get();
-
-        if ($categories->isEmpty()) {
-            $categories = CriteriaCategory::where('year', 2026)->with(['criteria' => function ($q) {
-                $q->where('is_active', true)->orderBy('display_order', 'asc');
-            }])->orderBy('display_order', 'asc')->get();
-        }
+        $categories = CriteriaCategory::getOrderedForYear($circleYear);
 
         $matrixData = $this->buildAssessmentMatrix($circle, $categories);
         $finalScore = $matrixData['final_score'];
