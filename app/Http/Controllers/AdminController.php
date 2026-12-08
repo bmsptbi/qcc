@@ -1682,6 +1682,8 @@ class AdminController extends Controller
                         'stage' => $srcCat->stage,
                         'weight_percentage' => $srcCat->weight_percentage,
                         'min_passing_score' => $srcCat->min_passing_score,
+                        'passing_type' => $srcCat->passing_type ?? 'score',
+                        'passing_top_n' => $srcCat->passing_top_n,
                         'display_order' => $srcCat->display_order,
                         'description' => $srcCat->description,
                     ]);
@@ -1998,8 +2000,12 @@ class AdminController extends Controller
         $validated = $request->validate([
             'max_deviation_percentage' => 'required|numeric|min:1|max:100',
             'sequential_stage_assessment' => 'nullable|boolean',
+            'stage_passing_types' => 'nullable|array',
+            'stage_passing_types.*' => 'nullable|in:score,top_n',
             'stage_min_passing_scores' => 'nullable|array',
             'stage_min_passing_scores.*' => 'nullable|numeric|min:0|max:100',
+            'stage_passing_top_n' => 'nullable|array',
+            'stage_passing_top_n.*' => 'nullable|integer|min:1|max:999',
         ], [
             'max_deviation_percentage.required' => 'Nilai batas deviasi maksimum wajib diisi.',
             'max_deviation_percentage.numeric' => 'Nilai batas deviasi harus berupa angka numerik.',
@@ -2008,7 +2014,36 @@ class AdminController extends Controller
             'stage_min_passing_scores.*.numeric' => 'Batas nilai lolos tahap harus berupa angka.',
             'stage_min_passing_scores.*.min' => 'Batas nilai lolos minimal adalah 0.',
             'stage_min_passing_scores.*.max' => 'Batas nilai lolos maksimal adalah 100.',
+            'stage_passing_top_n.*.integer' => 'Kuota Top N harus berupa bilangan bulat.',
+            'stage_passing_top_n.*.min' => 'Kuota Top N minimal adalah 1 circle.',
+            'stage_passing_top_n.*.max' => 'Kuota Top N maksimal adalah 999 circle.',
         ]);
+
+        $passingTypeInputs = $request->input('stage_passing_types', []);
+        $passingInputs = $request->input('stage_min_passing_scores', []);
+        $passingTopNInputs = $request->input('stage_passing_top_n', []);
+
+        $categoryIds = collect(array_merge(
+            array_keys(is_array($passingTypeInputs) ? $passingTypeInputs : []),
+            array_keys(is_array($passingInputs) ? $passingInputs : []),
+            array_keys(is_array($passingTopNInputs) ? $passingTopNInputs : [])
+        ))->map(fn ($id) => (int) $id)->unique()->filter()->values();
+
+        $categories = CriteriaCategory::whereIn('id', $categoryIds)->get();
+
+        foreach ($categories as $category) {
+            $mode = ($passingTypeInputs[$category->id] ?? 'score') === 'top_n' ? 'top_n' : 'score';
+            if ($mode === 'top_n') {
+                $topN = $passingTopNInputs[$category->id] ?? null;
+                if ($topN === null || $topN === '' || (int) $topN < 1) {
+                    return back()
+                        ->withInput()
+                        ->withErrors([
+                            "stage_passing_top_n.{$category->id}" => "Tahap {$category->name}: masukkan jumlah circle lolos (minimal 1) untuk metode Nilai Tertinggi (Top N).",
+                        ]);
+                }
+            }
+        }
 
         $newVal = round((float) $validated['max_deviation_percentage'], 2);
 
@@ -2024,20 +2059,21 @@ class AdminController extends Controller
             'Aktifkan penilaian bertahap (tahap berikutnya terbuka setelah tahap sebelumnya dinilai dan lolos)'
         );
 
-        $passingInputs = $request->input('stage_min_passing_scores', []);
-        if (is_array($passingInputs)) {
-            foreach ($passingInputs as $catId => $minVal) {
-                $category = CriteriaCategory::find((int) $catId);
-                if (! $category) {
-                    continue;
-                }
+        foreach ($categories as $category) {
+            $mode = ($passingTypeInputs[$category->id] ?? 'score') === 'top_n' ? 'top_n' : 'score';
+            $category->passing_type = $mode;
+
+            if ($mode === 'top_n') {
+                $category->passing_top_n = (int) $passingTopNInputs[$category->id];
+            } else {
+                $minVal = $passingInputs[$category->id] ?? null;
                 $category->min_passing_score = ($minVal !== null && $minVal !== '')
                     ? round((float) $minVal, 2)
                     : null;
-                $category->save();
             }
+            $category->save();
         }
 
-        return back()->with('success', "Pengaturan berhasil disimpan! Batas deviasi {$newVal}% dan batas nilai lolos tahapan telah diperbarui.");
+        return back()->with('success', "Pengaturan berhasil disimpan! Batas deviasi {$newVal}% dan aturan kelolosan tahapan telah diperbarui.");
     }
 }

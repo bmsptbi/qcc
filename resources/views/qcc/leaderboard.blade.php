@@ -101,9 +101,23 @@
                                         <div class="px-2.5 py-1 rounded-xl border {{ $badgeStyle }} text-left">
                                             <div class="flex items-center gap-1">
                                                 <span class="text-[10px] font-semibold text-slate-600 whitespace-nowrap">{{ $st['name'] }}</span>
-                                                @if($st['min_passing_score'] !== null)
+                                                @php
+                                                    $stHasRule = $st['has_passing_rule'] ?? ($st['min_passing_score'] !== null);
+                                                    $stRuleTitle = '';
+                                                    if (($st['passing_type'] ?? 'score') === 'top_n' && ! empty($st['passing_top_n'])) {
+                                                        $rankInfo = isset($st['stage_rank'], $st['stage_cohort_total']) ? "Peringkat #{$st['stage_rank']} dari {$st['stage_cohort_total']}" : '';
+                                                        $stRuleTitle = $st['passing_status'] === 'failed'
+                                                            ? trim("Di luar Top {$st['passing_top_n']} ({$rankInfo})")
+                                                            : trim("Lolos Top {$st['passing_top_n']} ({$rankInfo})");
+                                                    } elseif ($st['min_passing_score'] !== null) {
+                                                        $stRuleTitle = $st['passing_status'] === 'failed'
+                                                            ? 'Belum memenuhi batas lolos (Min. ' . number_format($st['min_passing_score'], 2) . ')'
+                                                            : 'Lolos batas minimal (' . number_format($st['min_passing_score'], 2) . ')';
+                                                    }
+                                                @endphp
+                                                @if($stHasRule)
                                                     <span class="text-[9px] font-black {{ $st['passing_status'] === 'failed' ? 'text-rose-600' : 'text-emerald-600' }}"
-                                                          title="{{ $st['passing_status'] === 'failed' ? 'Belum memenuhi batas lolos (Min. ' . number_format($st['min_passing_score'], 2) . ')' : 'Lolos batas minimal (' . number_format($st['min_passing_score'], 2) . ')' }}">
+                                                          title="{{ $stRuleTitle }}">
                                                         {{ $st['passing_status'] === 'failed' ? '✕' : '✓' }}
                                                     </span>
                                                 @endif

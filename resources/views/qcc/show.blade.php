@@ -91,7 +91,11 @@
                             $hasJudges = count($stageJudges) > 0;
                             $isUnlocked = $stageData['is_unlocked'] ?? true;
                             $passingStatus = $stageData['passing_status'] ?? 'not_assessed';
+                            $passingType = $stageData['passing_type'] ?? 'score';
+                            $passingTopN = $stageData['passing_top_n'] ?? null;
                             $minPassing = $stageData['min_passing_score'] ?? null;
+                            $stageRank = $stageData['stage_rank'] ?? null;
+                            $stageCohortTotal = $stageData['stage_cohort_total'] ?? null;
                         @endphp
                         <div class="p-3.5 sm:p-4 rounded-2xl border {{ $hasJudges ? 'border-slate-200/80 bg-slate-50/60' : ($isUnlocked ? 'border-dashed border-sky-200 bg-white' : 'border-dashed border-slate-200 bg-slate-50/40 opacity-85') }} flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition hover:border-slate-300">
                             <div class="flex items-center gap-2.5 flex-wrap">
@@ -100,18 +104,22 @@
                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
                                     Bobot {{ number_format($stageData['weight'], 0) }}%
                                 </span>
-                                @if($minPassing !== null)
+                                @if($passingType === 'top_n' && $passingTopN !== null)
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/60">
+                                        Top {{ $passingTopN }} Tertinggi
+                                    </span>
+                                @elseif($minPassing !== null)
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/60">
                                         Min. Lolos: {{ number_format($minPassing, 2) }}
                                     </span>
                                 @endif
                                 @if($hasJudges && $passingStatus === 'passed')
                                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                        ✓ Lolos
+                                        ✓ Lolos{{ $passingType === 'top_n' && $stageRank !== null ? " (#{$stageRank}/{$stageCohortTotal})" : '' }}
                                     </span>
                                 @elseif($hasJudges && $passingStatus === 'failed')
                                     <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
-                                        ✕ Tidak Lolos
+                                        ✕ Tidak Lolos{{ $passingType === 'top_n' && $stageRank !== null ? " (#{$stageRank}/{$stageCohortTotal})" : '' }}
                                     </span>
                                 @endif
                                 @if(!empty($stageData['adjustments']))

@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-#[Fillable(['year', 'name', 'stage', 'weight_percentage', 'min_passing_score', 'display_order', 'description'])]
+#[Fillable(['year', 'name', 'stage', 'weight_percentage', 'min_passing_score', 'passing_type', 'passing_top_n', 'display_order', 'description'])]
 class CriteriaCategory extends Model
 {
     /** @use HasFactory<CriteriaCategoryFactory> */
@@ -23,6 +23,9 @@ class CriteriaCategory extends Model
             if (empty($category->year)) {
                 $category->year = 2026;
             }
+            if (empty($category->passing_type)) {
+                $category->passing_type = 'score';
+            }
         });
     }
 
@@ -32,20 +35,69 @@ class CriteriaCategory extends Model
             'year' => 'integer',
             'weight_percentage' => 'decimal:2',
             'min_passing_score' => 'decimal:2',
+            'passing_top_n' => 'integer',
             'display_order' => 'integer',
         ];
     }
 
     /**
-     * Pastikan kolom min_passing_score tersedia secara idempoten.
+     * Pastikan kolom pengaturan kelulusan tahap tersedia secara idempoten.
      */
     public static function ensurePassingScoreColumn(): void
     {
-        if (Schema::hasTable('criteria_categories') && ! Schema::hasColumn('criteria_categories', 'min_passing_score')) {
+        if (! Schema::hasTable('criteria_categories')) {
+            return;
+        }
+
+        if (! Schema::hasColumn('criteria_categories', 'min_passing_score')) {
             Schema::table('criteria_categories', function (Blueprint $table) {
                 $table->decimal('min_passing_score', 5, 2)->nullable()->after('weight_percentage');
             });
         }
+
+        if (! Schema::hasColumn('criteria_categories', 'passing_type')) {
+            Schema::table('criteria_categories', function (Blueprint $table) {
+                $table->string('passing_type', 20)->default('score')->after('min_passing_score');
+            });
+        }
+
+        if (! Schema::hasColumn('criteria_categories', 'passing_top_n')) {
+            Schema::table('criteria_categories', function (Blueprint $table) {
+                $table->unsignedInteger('passing_top_n')->nullable()->after('passing_type');
+            });
+        }
+    }
+
+    public function usesTopNPassing(): bool
+    {
+        return $this->passing_type === 'top_n'
+            && $this->passing_top_n !== null
+            && (int) $this->passing_top_n > 0;
+    }
+
+    public function usesScorePassing(): bool
+    {
+        return $this->passing_type !== 'top_n'
+            && $this->min_passing_score !== null
+            && (float) $this->min_passing_score > 0;
+    }
+
+    public function hasPassingRule(): bool
+    {
+        return $this->usesTopNPassing() || $this->usesScorePassing();
+    }
+
+    public function passingRuleLabel(): string
+    {
+        if ($this->usesTopNPassing()) {
+            return 'Top '.(int) $this->passing_top_n.' Tertinggi';
+        }
+
+        if ($this->usesScorePassing()) {
+            return 'Min. '.rtrim(rtrim(number_format((float) $this->min_passing_score, 2), '0'), '.');
+        }
+
+        return 'Tanpa Batas';
     }
 
     public function criteria(): HasMany

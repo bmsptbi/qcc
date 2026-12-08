@@ -169,11 +169,11 @@
                         <span class="px-2.5 py-1 rounded-lg bg-white/10 text-emerald-300 font-extrabold text-xs sm:text-sm border border-white/10">
                             Bobot: {{ number_format($category->weight_percentage, 0) }}%
                         </span>
-                        @if($category->min_passing_score !== null && (float) $category->min_passing_score > 0)
+                        @if($category->hasPassingRule())
                             <a href="{{ route('admin.settings.index', ['year' => $selectedYear]) }}"
                                 class="px-2.5 py-1 rounded-lg bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-100 font-bold text-xs border border-indigo-300/30 transition"
-                                title="Ubah batas nilai lolos tahap ini di Pengaturan Sistem">
-                                Min. Lolos: {{ number_format($category->min_passing_score, 0) }}
+                                title="Ubah aturan kelolosan tahap ini di Pengaturan Sistem">
+                                {{ $category->usesTopNPassing() ? 'Lolos: ' . $category->passingRuleLabel() : 'Min. Lolos: ' . number_format($category->min_passing_score, 0) }}
                             </a>
                         @endif
 

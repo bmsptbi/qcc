@@ -284,8 +284,14 @@
                                         <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
                                             Bobot {{ number_format($stg['weight'], 0) }}%
                                         </span>
-                                        <span class="px-1.5 py-0.5 rounded {{ $stg['min_passing_score'] !== null ? 'bg-indigo-50 border border-indigo-200 text-indigo-700' : 'bg-slate-100 border border-slate-200 text-slate-500' }} text-[10px] font-bold">
-                                            {{ $stg['min_passing_score'] !== null ? 'Lolos ≥ ' . number_format($stg['min_passing_score'], 0) : 'Tanpa Batas Min.' }}
+                                        @php
+                                            $hasPassingRule = $stg['has_passing_rule'] ?? ($stg['min_passing_score'] !== null);
+                                            $ruleBadgeText = ($stg['passing_type'] ?? 'score') === 'top_n' && ! empty($stg['passing_top_n'])
+                                                ? 'Top ' . $stg['passing_top_n'] . ' Tertinggi'
+                                                : ($stg['min_passing_score'] !== null ? 'Lolos ≥ ' . rtrim(rtrim(number_format($stg['min_passing_score'], 2), '0'), '.') : 'Tanpa Batas Min.');
+                                        @endphp
+                                        <span class="px-1.5 py-0.5 rounded {{ $hasPassingRule ? 'bg-indigo-50 border border-indigo-200 text-indigo-700' : 'bg-slate-100 border border-slate-200 text-slate-500' }} text-[10px] font-bold">
+                                            {{ $ruleBadgeText }}
                                         </span>
                                     </div>
                                 </div>
@@ -324,7 +330,7 @@
                                 <span class="font-black">{{ $stg['passed_count'] }}</span>
                             </a>
 
-                            @if($stg['min_passing_score'] !== null)
+                            @if($hasPassingRule)
                                 <a href="{{ route('qcc.index', array_merge(request()->except(['stage_id', 'stage_status', 'page']), ($isThisStageFiltered && $filterStageStatus === 'failed') ? [] : ['stage_id' => $stg['id'], 'stage_status' => 'failed'])) }}#daftar-circle"
                                     class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'failed') ? 'bg-rose-600 text-white border-rose-600 font-bold' : 'bg-white hover:bg-rose-50 text-slate-700 border-slate-200/90' }}">
                                     <span class="flex items-center gap-1.5 font-semibold">
@@ -345,7 +351,7 @@
                             </a>
 
                             <a href="{{ route('qcc.index', array_merge(request()->except(['stage_id', 'stage_status', 'page']), ($isThisStageFiltered && $filterStageStatus === 'locked') ? [] : ['stage_id' => $stg['id'], 'stage_status' => 'locked'])) }}#daftar-circle"
-                                class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'locked') ? 'bg-slate-700 text-white border-slate-700 font-bold' : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200/90' }} {{ $stg['min_passing_score'] === null ? 'col-span-2' : '' }}">
+                                class="px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between {{ ($isThisStageFiltered && $filterStageStatus === 'locked') ? 'bg-slate-700 text-white border-slate-700 font-bold' : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200/90' }} {{ ! $hasPassingRule ? 'col-span-2' : '' }}">
                                 <span class="flex items-center gap-1.5 font-semibold">
                                     <span class="w-2 h-2 rounded-full {{ ($isThisStageFiltered && $filterStageStatus === 'locked') ? 'bg-white' : 'bg-slate-400' }}"></span>
                                     <span>Terkunci</span>

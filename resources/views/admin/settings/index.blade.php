@@ -123,10 +123,10 @@
                     <div>
                         <h3 class="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                             <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
-                            Penilaian Bertahap &amp; Batas Nilai Lolos per Tahap
+                            Penilaian Bertahap &amp; Aturan Kelolosan per Tahap
                         </h3>
                         <p class="text-[11px] text-slate-500 mt-0.5">
-                            Atur nilai minimum rata-rata tertimbang (skala 0 - 100) agar circle lolos dan dapat melanjutkan ke tahap penilaian berikutnya.
+                            Atur kelolosan tiap tahap menggunakan <strong>Batas Nilai Minimum</strong> (skala 0 - 100) atau kuota <strong>Nilai Tertinggi (Top N)</strong> agar circle dapat melanjutkan ke tahap berikutnya.
                         </p>
                     </div>
 
@@ -157,11 +157,17 @@
                     </div>
                 </label>
 
-                <!-- Passing Score Inputs per Stage -->
+                <!-- Passing Rule Inputs per Stage -->
                 @if($stages->isNotEmpty())
                     <div class="space-y-2.5">
                         @foreach($stages as $idx => $stage)
-                            <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            @php
+                                $stageMode = old('stage_passing_types.' . $stage->id, $stage->passing_type ?? 'score');
+                                if (! in_array($stageMode, ['score', 'top_n'], true)) {
+                                    $stageMode = 'score';
+                                }
+                            @endphp
+                            <div class="p-3.5 rounded-xl bg-white border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <span class="w-5 h-5 rounded-md bg-indigo-100 text-indigo-700 font-black text-[11px] flex items-center justify-center flex-shrink-0">
@@ -179,11 +185,16 @@
                                     @endif
                                 </div>
 
-                                <div class="flex items-center gap-2 flex-shrink-0">
-                                    <label for="stage_min_{{ $stage->id }}" class="text-[11px] font-bold text-slate-600 whitespace-nowrap">
-                                        Batas Lolos:
-                                    </label>
-                                    <div class="relative w-32">
+                                <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-shrink-0">
+                                    <select id="stage_mode_{{ $stage->id }}"
+                                        name="stage_passing_types[{{ $stage->id }}]"
+                                        onchange="toggleStagePassingMode({{ $stage->id }})"
+                                        class="no-search px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-300 text-slate-700 font-bold text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <option value="score" {{ $stageMode === 'score' ? 'selected' : '' }}>Batas Nilai Min.</option>
+                                        <option value="top_n" {{ $stageMode === 'top_n' ? 'selected' : '' }}>Nilai Tertinggi (Top N)</option>
+                                    </select>
+
+                                    <div id="stage_score_wrap_{{ $stage->id }}" class="relative w-32 {{ $stageMode === 'top_n' ? 'hidden' : '' }}">
                                         <input type="number"
                                             id="stage_min_{{ $stage->id }}"
                                             name="stage_min_passing_scores[{{ $stage->id }}]"
@@ -195,12 +206,30 @@
                                             / 100
                                         </span>
                                     </div>
+
+                                    <div id="stage_topn_wrap_{{ $stage->id }}" class="relative w-36 {{ $stageMode === 'top_n' ? '' : 'hidden' }}">
+                                        <span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5 text-[10px] font-extrabold uppercase text-indigo-600">
+                                            Top
+                                        </span>
+                                        <input type="number"
+                                            id="stage_topn_{{ $stage->id }}"
+                                            name="stage_passing_top_n[{{ $stage->id }}]"
+                                            value="{{ old('stage_passing_top_n.' . $stage->id, $stage->passing_top_n ?? '') }}"
+                                            step="1" min="1" max="999"
+                                            placeholder="3"
+                                            {{ $stageMode === 'top_n' ? 'required' : '' }}
+                                            class="w-full pl-9 pr-14 py-1.5 rounded-xl bg-indigo-50/40 focus:bg-white border border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-indigo-950 font-black text-xs sm:text-sm font-mono">
+                                        <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-[10px] font-bold text-slate-400">
+                                            Circle
+                                        </span>
+                                    </div>
                                 </div>
                             </div>
                         @endforeach
                     </div>
-                    <p class="text-[11px] text-slate-500">
-                        Kosongkan (atau isi <strong>0</strong>) jika tahap tersebut cukup memiliki penilaian tanpa syarat nilai minimum.
+                    <p class="text-[11px] text-slate-500 leading-relaxed">
+                        <strong>Batas Nilai Min.:</strong> kosongkan atau isi <strong>0</strong> jika tahap cukup dinilai tanpa syarat skor minimum.
+                        <strong class="ml-1">Nilai Tertinggi (Top N):</strong> misal isi <strong>3</strong> agar 3 circle dengan nilai tertinggi pada tahap tersebut yang lolos ke tahap berikutnya (circle dengan nilai sama di peringkat batas tetap ikut lolos).
                     </p>
                 @else
                     <div class="p-4 rounded-xl bg-white border border-dashed border-slate-200 text-xs text-slate-500 text-center">
@@ -224,4 +253,23 @@
     </div>
 
 </div>
+
+@push('scripts')
+<script>
+    function toggleStagePassingMode(stageId) {
+        const selectEl = document.getElementById('stage_mode_' + stageId);
+        const scoreWrap = document.getElementById('stage_score_wrap_' + stageId);
+        const topNWrap = document.getElementById('stage_topn_wrap_' + stageId);
+        const topNInput = document.getElementById('stage_topn_' + stageId);
+        if (!selectEl || !scoreWrap || !topNWrap) return;
+
+        const isTopN = selectEl.value === 'top_n';
+        scoreWrap.classList.toggle('hidden', isTopN);
+        topNWrap.classList.toggle('hidden', !isTopN);
+        if (topNInput) {
+            topNInput.required = isTopN;
+        }
+    }
+</script>
+@endpush
 @endsection
