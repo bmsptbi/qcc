@@ -418,9 +418,18 @@
                             </span>
                         </div>
 
-                        <!-- Right: Toggle Detail Button & Nilai Tertimbang Tahap Tersebut -->
+                        <!-- Right: Chart Button, Toggle Detail Button & Nilai Tertimbang Tahap Tersebut -->
                         <div class="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
                             @if($hasJudges)
+                                <button type="button" onclick="openStageChartModal('{{ $stageId }}')"
+                                    class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs border border-indigo-200 transition inline-flex items-center gap-1.5 shadow-2xs print:hidden"
+                                    title="Lihat Grafik Line Linearitas Penilaian Dewan Juri">
+                                    <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+                                    </svg>
+                                    <span>Chart</span>
+                                </button>
+
                                 <button type="button" onclick="toggleStageCriteria('{{ $stageId }}')" id="btn_toggle_{{ $stageId }}" 
                                     class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 transition inline-flex items-center gap-1.5 shadow-2xs print:hidden">
                                     <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" id="icon_toggle_{{ $stageId }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1281,6 +1290,49 @@
     </div>
 </div>
 @endif
+
+@auth
+<!-- Modal Popup Chart Linearitas Penilaian Juri -->
+<div id="stageLinearityChartModal" onclick="if (event.target === this) closeStageChartModal()"
+    class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 hidden print:hidden">
+    <div class="bg-white rounded-3xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] flex flex-col">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-extrabold uppercase tracking-wider">
+                        Grafik Linearitas Juri
+                    </span>
+                    <span id="chart_modal_stage_badge" class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-xs font-bold"></span>
+                </div>
+                <h3 class="text-base sm:text-lg font-extrabold text-slate-900 mt-1">
+                    Perbandingan Skor Antar Juri per Kriteria — {{ $circle->circle_name }}
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Garis per juri membantu melihat konsistensi/linearitas penilaian terhadap seluruh butir kriteria. Klik nama juri pada legenda untuk menyembunyikan/menampilkan garis.
+                </p>
+            </div>
+            <button type="button" onclick="closeStageChartModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex-shrink-0" aria-label="Tutup Grafik">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div id="chart_modal_judge_pills" class="flex flex-wrap items-center gap-2"></div>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none font-semibold text-slate-700 hover:bg-slate-100 transition">
+                <input type="checkbox" id="chart_scale_full_toggle" onchange="toggleChartYAxisScale()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                <span>Skala Penuh (0 - 100)</span>
+            </label>
+        </div>
+
+        <div class="relative w-full h-[340px] sm:h-[400px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-3 sm:p-4">
+            <canvas id="stageLinearityChartCanvas"></canvas>
+        </div>
+    </div>
+</div>
+@endauth
 @endsection
 
 @if(Auth::check() && Auth::user()->role === 'admin' && in_array($circle->status, ['verified', 'evaluating', 'evaluated', 'awarded']))
@@ -1840,6 +1892,259 @@
         const modal = document.getElementById('editStageFeedbackModal');
         if (modal) modal.classList.add('hidden');
     }
+
+    @auth
+    @php
+        $stageChartPayloads = [];
+        foreach ($stagesMatrix as $sId => $sData) {
+            if (count($sData['judges']) === 0) {
+                continue;
+            }
+
+            $labels = [];
+            $fullLabels = [];
+            $avgSeries = [];
+            foreach ($sData['criteria_rows'] as $row) {
+                $crit = $row['criterion'];
+                $labels[] = $crit->code ?: \Illuminate\Support\Str::limit($crit->title, 12);
+                $fullLabels[] = ($crit->code ? $crit->code . ' - ' : '') . $crit->title;
+                $avgSeries[] = $row['stats']['average'] !== null ? round((float) $row['stats']['average'], 2) : null;
+            }
+
+            $judgesSeries = [];
+            foreach ($sData['judges'] as $idx => $judge) {
+                $scores = [];
+                foreach ($sData['criteria_rows'] as $row) {
+                    $sc = $row['scores_by_judge'][$judge->id] ?? null;
+                    $scores[] = $sc !== null ? round((float) $sc, 2) : null;
+                }
+                $judgesSeries[] = [
+                    'id' => $judge->id,
+                    'anon_name' => 'Juri ' . ($idx + 1),
+                    'real_name' => $judge->name,
+                    'stage_avg' => isset($sData['judge_stage_scores'][$judge->id])
+                        ? round((float) $sData['judge_stage_scores'][$judge->id], 2)
+                        : null,
+                    'scores' => $scores,
+                ];
+            }
+
+            $stageChartPayloads[(string) $sId] = [
+                'stage_name' => $sData['category']->name,
+                'weight' => number_format($sData['weight'], 0) . '%',
+                'labels' => $labels,
+                'full_labels' => $fullLabels,
+                'average_series' => $avgSeries,
+                'judges' => $judgesSeries,
+            ];
+        }
+    @endphp
+    const stageChartPayloads = @json($stageChartPayloads);
+    const judgeChartColors = [
+        '#2563eb', '#16a34a', '#f59e0b', '#dc2626',
+        '#9333ea', '#0891b2', '#db2777', '#4f46e5',
+    ];
+    let stageLinearityChartInstance = null;
+    let currentChartStageId = null;
+
+    function openStageChartModal(stageId) {
+        const modal = document.getElementById('stageLinearityChartModal');
+        const payload = stageChartPayloads[String(stageId)];
+        if (!modal || !payload) return;
+
+        currentChartStageId = String(stageId);
+        const badge = document.getElementById('chart_modal_stage_badge');
+        if (badge) {
+            badge.textContent = `${payload.stage_name} (Bobot ${payload.weight})`;
+        }
+
+        modal.classList.remove('hidden');
+        renderStageLinearityChart(payload);
+    }
+
+    function closeStageChartModal() {
+        const modal = document.getElementById('stageLinearityChartModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function toggleChartYAxisScale() {
+        if (currentChartStageId && stageChartPayloads[currentChartStageId]) {
+            renderStageLinearityChart(stageChartPayloads[currentChartStageId]);
+        }
+    }
+
+    function renderStageLinearityChart(payload) {
+        const canvas = document.getElementById('stageLinearityChartCanvas');
+        const pillsWrap = document.getElementById('chart_modal_judge_pills');
+        const fullScaleCheckbox = document.getElementById('chart_scale_full_toggle');
+        if (!canvas || typeof Chart === 'undefined') return;
+
+        const useFullScale = fullScaleCheckbox ? fullScaleCheckbox.checked : false;
+        const allNumericValues = [];
+
+        if (pillsWrap) {
+            pillsWrap.innerHTML = '';
+        }
+
+        const datasets = payload.judges.map((j, idx) => {
+            const color = judgeChartColors[idx % judgeChartColors.length];
+            const displayName = isJudgeNamesRevealed ? j.real_name : j.anon_name;
+
+            j.scores.forEach(v => {
+                if (v !== null) allNumericValues.push(v);
+            });
+
+            if (pillsWrap) {
+                const pill = document.createElement('span');
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-slate-200 text-[11px] font-bold text-slate-700 shadow-2xs';
+                const avgText = j.stage_avg !== null ? ` (${j.stage_avg.toFixed(2)})` : '';
+                pill.innerHTML = `<span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${color}"></span><span></span>`;
+                pill.querySelector('span:last-child').textContent = displayName + avgText;
+                pillsWrap.appendChild(pill);
+            }
+
+            return {
+                label: displayName,
+                data: j.scores,
+                borderColor: color,
+                backgroundColor: color + '22',
+                borderWidth: 2.5,
+                pointRadius: 4,
+                pointHoverRadius: 6,
+                pointBackgroundColor: '#ffffff',
+                pointBorderColor: color,
+                pointBorderWidth: 2,
+                tension: 0.2,
+                spanGaps: true,
+            };
+        });
+
+        payload.average_series.forEach(v => {
+            if (v !== null) allNumericValues.push(v);
+        });
+
+        datasets.push({
+            label: 'Average (Semua Juri)',
+            data: payload.average_series,
+            borderColor: '#0f172a',
+            backgroundColor: '#0f172a22',
+            borderWidth: 2,
+            borderDash: [6, 4],
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            pointBackgroundColor: '#0f172a',
+            tension: 0.2,
+            spanGaps: true,
+        });
+
+        let yMin = 0;
+        let yMax = 100;
+        if (!useFullScale && allNumericValues.length > 0) {
+            const minVal = Math.min(...allNumericValues);
+            const maxVal = Math.max(...allNumericValues);
+            yMin = Math.max(0, Math.floor((minVal - 5) / 5) * 5);
+            yMax = Math.min(100, Math.ceil((maxVal + 5) / 5) * 5);
+            if (yMax - yMin < 10) {
+                yMin = Math.max(0, yMax - 10);
+            }
+        }
+
+        if (stageLinearityChartInstance) {
+            stageLinearityChartInstance.destroy();
+        }
+
+        stageLinearityChartInstance = new Chart(canvas.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: payload.labels,
+                datasets: datasets,
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false,
+                },
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            usePointStyle: true,
+                            padding: 16,
+                            font: {
+                                family: '"Plus Jakarta Sans", Inter, sans-serif',
+                                size: 11,
+                                weight: '700',
+                            },
+                        },
+                    },
+                    tooltip: {
+                        backgroundColor: '#0f172a',
+                        padding: 10,
+                        cornerRadius: 10,
+                        titleFont: {
+                            family: '"Plus Jakarta Sans", Inter, sans-serif',
+                            size: 12,
+                            weight: '700',
+                        },
+                        bodyFont: {
+                            family: '"Plus Jakarta Sans", Inter, sans-serif',
+                            size: 11,
+                        },
+                        callbacks: {
+                            title: function(items) {
+                                if (!items.length) return '';
+                                const idx = items[0].dataIndex;
+                                return payload.full_labels[idx] || items[0].label;
+                            },
+                            label: function(ctx) {
+                                const val = ctx.parsed.y;
+                                return val !== null ? ` ${ctx.dataset.label}: ${Number(val).toFixed(2)}` : ` ${ctx.dataset.label}: -`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        grid: {
+                            display: false,
+                        },
+                        ticks: {
+                            font: {
+                                family: '"Plus Jakarta Sans", Inter, sans-serif',
+                                size: 11,
+                                weight: '600',
+                            },
+                            color: '#475569',
+                        },
+                    },
+                    y: {
+                        min: yMin,
+                        max: yMax,
+                        grid: {
+                            color: '#e2e8f0',
+                        },
+                        ticks: {
+                            font: {
+                                family: '"Plus Jakarta Sans", Inter, sans-serif',
+                                size: 11,
+                                weight: '600',
+                            },
+                            color: '#475569',
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            closeStageChartModal();
+        }
+    });
+    @endauth
 </script>
 @endpush
 
