@@ -141,7 +141,7 @@
     @if(! $isAssessmentPage)
     <!-- DESKTOP EXPANDABLE SIDEBAR (Rail minimized w-20, expands to w-64 on cursor hover) -->
     <aside id="desktopSidebar"
-        class="hidden md:flex fixed top-0 bottom-0 left-0 z-50 flex-col bg-white border-r border-slate-200/90 shadow-sm hover:shadow-2xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] group/sidebar w-20 hover:w-64 overflow-x-hidden overflow-y-auto select-none"
+        class="hidden md:flex print:hidden fixed top-0 bottom-0 left-0 z-50 flex-col bg-white border-r border-slate-200/90 shadow-sm hover:shadow-2xl transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] group/sidebar w-20 hover:w-64 overflow-x-hidden overflow-y-auto select-none"
         aria-label="Sidebar Navigasi Utama">
         
         <!-- Sidebar Brand Header -->
@@ -343,7 +343,7 @@
     </aside>
 
     <!-- MOBILE TOP BAR (For touch devices & screens < md) -->
-    <header class="md:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 h-16 flex items-center justify-between shadow-2xs">
+    <header class="md:hidden print:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 h-16 flex items-center justify-between shadow-2xs">
         <div class="flex items-center gap-2.5">
             <!-- Mobile Menu Trigger -->
             <button type="button" onclick="openMobileSidebar()" class="p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 transition active:scale-95" aria-label="Buka Menu Navigasi">
@@ -521,11 +521,11 @@
     @endif
 
     <!-- MAIN CONTENT WRAPPER (Left offset by w-20 on desktop only when sidebar is active) -->
-    <div id="mainContentWrapper" class="flex-1 min-h-screen flex flex-col {{ $isAssessmentPage ? '' : 'md:pl-20' }} transition-[padding] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
+    <div id="mainContentWrapper" class="flex-1 min-h-screen flex flex-col {{ $isAssessmentPage ? '' : 'md:pl-20' }} print:!pl-0 transition-[padding] duration-300 ease-[cubic-bezier(0.4,0,0.2,1)]">
         
         @if(! $isAssessmentPage)
         <!-- Desktop Sticky Global Topbar -->
-        <header class="hidden md:flex bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-6 lg:px-8 py-3 items-center justify-between shadow-2xs">
+        <header class="hidden md:flex print:hidden bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-6 lg:px-8 py-3 items-center justify-between shadow-2xs">
             <div class="flex items-center gap-3">
                 <span class="text-xs font-bold text-slate-700">QCC Assessment PT Bekaert Indonesia</span>
                 <span class="text-slate-300">•</span>
@@ -626,12 +626,12 @@
         @endif
 
         <!-- Main Body Content -->
-        <main class="flex-1 pb-24 md:pb-12">
+        <main class="flex-1 pb-24 md:pb-12 print:pb-4">
             @yield('content')
         </main>
 
         <!-- Footer -->
-        <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500 hidden md:block">
+        <footer class="bg-white border-t border-slate-200 py-6 text-center text-xs text-slate-500 hidden md:block print:hidden">
             <div class="max-w-7xl mx-auto px-4">
                 <p>&copy; {{ date('Y') }} PT Bekaert Indonesia - QCC Assessment & Kaizen Convention System.</p>
             </div>
@@ -641,7 +641,7 @@
 
     @if(! $isAssessmentPage)
     <!-- Mobile Bottom Navigation Bar (Fast 1-Thumb Reach) -->
-    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-1.5 flex justify-around items-center shadow-lg">
+    <nav class="md:hidden print:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3 py-1.5 flex justify-around items-center shadow-lg">
         <a href="{{ route('qcc.index') }}" class="flex flex-col items-center py-1 {{ request()->routeIs('qcc.index') ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-800' }}">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>

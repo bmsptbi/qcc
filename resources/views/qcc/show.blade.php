@@ -9,7 +9,7 @@
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
 
     <!-- Breadcrumb & Top Actions -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 print:hidden">
         <a href="{{ route('qcc.index') }}" class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-blue-600 transition">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
@@ -301,8 +301,11 @@
                     <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
                     Summary & Matriks Penilaian Dewan Juri per Tahap
                 </h2>
-                <p class="text-xs text-slate-500 mt-0.5">
+                <p class="text-xs text-slate-500 mt-0.5 print:hidden">
                     Tampilan butir kriteria penilaian, skor masing-masing dewan juri per tahap, statistik deviasi, dan nilai tertimbang.
+                </p>
+                <p class="hidden print:block text-xs text-slate-500 mt-0.5">
+                    Rekap nilai rata-rata seluruh dewan juri per butir kriteria dan nilai tertimbang tiap tahap.
                 </p>
             </div>
 
@@ -316,7 +319,7 @@
         </div>
 
         <!-- Controls Row: Stage Navigation Tabs & Action Buttons -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 print:hidden">
             <!-- Stage Navigation Tabs -->
             <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 text-xs font-bold scrollbar-none">
                 <button type="button" onclick="selectMatrixStageTab('all')" data-tab-id="all" 
@@ -419,7 +422,7 @@
                         <div class="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
                             @if($hasJudges)
                                 <button type="button" onclick="toggleStageCriteria('{{ $stageId }}')" id="btn_toggle_{{ $stageId }}" 
-                                    class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 transition inline-flex items-center gap-1.5 shadow-2xs">
+                                    class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs border border-slate-200 transition inline-flex items-center gap-1.5 shadow-2xs print:hidden">
                                     <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200" id="icon_toggle_{{ $stageId }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                     </svg>
@@ -455,34 +458,34 @@
 
                     @if($hasJudges)
                         <!-- Table Content (Item | Judges | Max | Min | Range | Average | Deviasi Max | Deviasi Min | Deviasi) -->
-                        <div class="overflow-x-auto border border-slate-200 rounded-2xl shadow-2xs bg-white">
-                            <table class="w-full text-left text-xs border-collapse min-w-[950px]">
+                        <div class="overflow-x-auto print:overflow-visible border border-slate-200 rounded-2xl shadow-2xs bg-white">
+                            <table class="w-full text-left text-xs border-collapse min-w-[950px] print:min-w-0 print:w-full">
                                 <thead>
                                     <!-- Table Column Headers -->
                                     <tr class="bg-slate-100 border-b border-slate-200 text-slate-700 text-[11px] font-bold uppercase tracking-wider">
-                                        <th class="p-3 sticky left-0 bg-slate-100 z-10 border-r border-slate-200">
+                                        <th class="p-3 sticky left-0 print:static bg-slate-100 z-10 border-r border-slate-200">
                                             Item Penilaian
                                         </th>
                                         @foreach($stageJudges as $judge)
-                                            <th class="p-3 text-center border-r border-slate-200 whitespace-nowrap font-bold">
+                                            <th class="p-3 text-center border-r border-slate-200 whitespace-nowrap font-bold print:hidden">
                                                 <span class="judge-anon-name {{ $isJudgeUnlocked ? 'hidden' : '' }}">Juri {{ $loop->iteration }}</span>
                                                 <span class="judge-real-name {{ $isJudgeUnlocked ? '' : 'hidden' }}">{{ $judge->name }}</span>
                                             </th>
                                         @endforeach
-                                        <th class="p-3 text-center border-r border-slate-200">Max</th>
-                                        <th class="p-3 text-center border-r border-slate-200">Min</th>
-                                        <th class="p-3 text-center border-r border-slate-200">Range</th>
-                                        <th class="p-3 text-center bg-blue-100/80 text-blue-900 border-r border-slate-200">Average</th>
-                                        <th class="p-3 text-center border-r border-slate-200">Deviasi Max</th>
-                                        <th class="p-3 text-center border-r border-slate-200">Deviasi Min</th>
-                                        <th class="p-3 text-center bg-purple-100/80 text-purple-900">Deviasi (%)</th>
+                                        <th class="p-3 text-center border-r border-slate-200 print:hidden">Max</th>
+                                        <th class="p-3 text-center border-r border-slate-200 print:hidden">Min</th>
+                                        <th class="p-3 text-center border-r border-slate-200 print:hidden">Range</th>
+                                        <th class="p-3 text-center bg-blue-100/80 text-blue-900 border-r border-slate-200 print:border-r-0 print:w-32">Average</th>
+                                        <th class="p-3 text-center border-r border-slate-200 print:hidden">Deviasi Max</th>
+                                        <th class="p-3 text-center border-r border-slate-200 print:hidden">Deviasi Min</th>
+                                        <th class="p-3 text-center bg-purple-100/80 text-purple-900 print:hidden">Deviasi (%)</th>
                                     </tr>
 
                                     <!-- Row(s): Adjustment jika Deviasi > Batas Maksimum (Urutan: Final di paling atas, bertahap ke Nilai Tertimbang di bawah) -->
                                     @if(!empty($stageData['adjustments']))
                                         @foreach(array_reverse($stageData['adjustments']) as $adj)
-                                            <tr class="{{ $adj['is_final'] ? 'bg-emerald-50/70 border-b-2 border-emerald-200 text-slate-900' : 'bg-amber-50/50 border-b border-slate-200 text-slate-800' }} font-bold">
-                                                <th class="p-3 font-black text-xs text-slate-900 sticky left-0 {{ $adj['is_final'] ? 'bg-emerald-50/95' : 'bg-amber-50/95' }} z-10 border-r border-slate-200">
+                                            <tr class="{{ $adj['is_final'] ? 'bg-emerald-50/70 border-b-2 border-emerald-200 text-slate-900' : 'bg-amber-50/50 border-b border-slate-200 text-slate-800 print:hidden' }} font-bold">
+                                                <th class="p-3 font-black text-xs text-slate-900 sticky left-0 print:static {{ $adj['is_final'] ? 'bg-emerald-50/95' : 'bg-amber-50/95' }} z-10 border-r border-slate-200">
                                                     <div class="flex items-center justify-between gap-1.5">
                                                         <span class="{{ $adj['is_final'] ? 'text-emerald-950' : 'text-slate-900' }}">{{ $adj['name'] }}</span>
                                                         @if($adj['is_final'])
@@ -496,7 +499,7 @@
                                                     @php
                                                         $isTarget = ($adj['target_judge_id'] == $judge->id);
                                                     @endphp
-                                                    <th class="p-2.5 text-center font-black text-sm border-r border-slate-200/80">
+                                                    <th class="p-2.5 text-center font-black text-sm border-r border-slate-200/80 print:hidden">
                                                         @if($isTarget)
                                                             <div class="inline-flex flex-col items-center justify-center">
                                                                 <span class="px-2 py-0.5 bg-amber-200/90 border border-amber-400 text-amber-950 rounded shadow-2xs font-mono font-black" title="Skor juri ini dikalibrasi dari {{ number_format($adj['replaced_score'], 2) }} ke {{ number_format($adj['new_score'], 2) }} (Average sebelumnya)">
@@ -513,25 +516,25 @@
                                                         @endif
                                                     </th>
                                                 @endforeach
-                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                                     {{ $adj['stats']['max'] !== null ? number_format($adj['stats']['max'], 2) : '-' }}
                                                 </th>
-                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                                     {{ $adj['stats']['min'] !== null ? number_format($adj['stats']['min'], 2) : '-' }}
                                                 </th>
-                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                                     {{ $adj['stats']['range'] !== null ? number_format($adj['stats']['range'], 2) : '-' }}
                                                 </th>
-                                                <th class="p-3 text-center font-black text-sm {{ $adj['is_final'] ? 'text-emerald-950 bg-emerald-200/70' : 'text-blue-900 bg-blue-100/70' }} border-r border-slate-200/80">
+                                                <th class="p-3 text-center font-black text-sm {{ $adj['is_final'] ? 'text-emerald-950 bg-emerald-200/70' : 'text-blue-900 bg-blue-100/70' }} border-r border-slate-200/80 print:border-r-0">
                                                     {{ $adj['stats']['average'] !== null ? number_format($adj['stats']['average'], 2) : '-' }}
                                                 </th>
-                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                                     {{ $adj['stats']['deviasi_max'] !== null ? number_format($adj['stats']['deviasi_max'], 2) : '-' }}
                                                 </th>
-                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                                <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                                     {{ $adj['stats']['deviasi_min'] !== null ? number_format($adj['stats']['deviasi_min'], 2) : '-' }}
                                                 </th>
-                                                <th class="p-3 text-center font-black {{ $adj['stats']['deviasi'] > $stageData['max_deviation_threshold'] ? 'text-rose-700 bg-rose-100/80' : 'text-emerald-800 bg-emerald-100/80' }}">
+                                                <th class="p-3 text-center font-black {{ $adj['stats']['deviasi'] > $stageData['max_deviation_threshold'] ? 'text-rose-700 bg-rose-100/80' : 'text-emerald-800 bg-emerald-100/80' }} print:hidden">
                                                     {{ $adj['stats']['deviasi'] !== null ? number_format($adj['stats']['deviasi'], 2) . '%' : '-' }}
                                                 </th>
                                             </tr>
@@ -544,7 +547,7 @@
                                         $hasAdj = !empty($stageData['adjustments']);
                                     @endphp
                                     <tr class="{{ $hasAdj ? 'bg-slate-50/80 border-b-2 border-slate-200 text-slate-600' : 'bg-amber-50/80 border-b-2 border-slate-200 text-slate-900' }} font-bold">
-                                        <th class="p-3 font-black text-xs text-slate-900 sticky left-0 {{ $hasAdj ? 'bg-slate-50/95' : 'bg-amber-50/95' }} z-10 border-r border-slate-200">
+                                        <th class="p-3 font-black text-xs text-slate-900 sticky left-0 print:static {{ $hasAdj ? 'bg-slate-50/95' : 'bg-amber-50/95' }} z-10 border-r border-slate-200">
                                             <div class="flex items-center justify-between gap-1.5">
                                                 <span>Nilai Tertimbang</span>
                                                 @if($hasAdj)
@@ -555,79 +558,79 @@
                                             </div>
                                         </th>
                                         @foreach($stageJudges as $judge)
-                                            <th class="p-3 text-center font-black text-sm {{ $hasAdj ? 'text-slate-600' : 'text-blue-800' }} border-r border-slate-200/80">
+                                            <th class="p-3 text-center font-black text-sm {{ $hasAdj ? 'text-slate-600' : 'text-blue-800' }} border-r border-slate-200/80 print:hidden">
                                                 {{ $stageData['judge_stage_scores'][$judge->id] ?? '-' }}
                                             </th>
                                         @endforeach
-                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                             {{ $rawStats['max'] !== null ? number_format($rawStats['max'], 2) : '-' }}
                                         </th>
-                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                             {{ $rawStats['min'] !== null ? number_format($rawStats['min'], 2) : '-' }}
                                         </th>
-                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                             {{ $rawStats['range'] !== null ? number_format($rawStats['range'], 2) : '-' }}
                                         </th>
-                                        <th class="p-3 text-center font-black text-sm {{ $hasAdj ? 'text-slate-700 bg-slate-100/80' : 'text-blue-900 bg-blue-100/70' }} border-r border-slate-200/80">
+                                        <th class="p-3 text-center font-black text-sm {{ $hasAdj ? 'text-slate-700 bg-slate-100/80' : 'text-blue-900 bg-blue-100/70' }} border-r border-slate-200/80 print:border-r-0">
                                             {{ $rawStats['average'] !== null ? number_format($rawStats['average'], 2) : '-' }}
                                         </th>
-                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                             {{ $rawStats['deviasi_max'] !== null ? number_format($rawStats['deviasi_max'], 2) : '-' }}
                                         </th>
-                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80">
+                                        <th class="p-3 text-center font-bold text-slate-700 bg-slate-100/60 border-r border-slate-200/80 print:hidden">
                                             {{ $rawStats['deviasi_min'] !== null ? number_format($rawStats['deviasi_min'], 2) : '-' }}
                                         </th>
-                                        <th class="p-3 text-center font-black {{ ($rawStats['deviasi'] !== null && $rawStats['deviasi'] > $stageData['max_deviation_threshold']) ? 'text-rose-700 bg-rose-100/80' : 'text-purple-900 bg-purple-100/70' }}" title="{{ ($rawStats['deviasi'] !== null && $rawStats['deviasi'] > $stageData['max_deviation_threshold']) ? 'Deviasi melebihi batas ' . number_format($stageData['max_deviation_threshold'], 0) . '%' : '' }}">
+                                        <th class="p-3 text-center font-black {{ ($rawStats['deviasi'] !== null && $rawStats['deviasi'] > $stageData['max_deviation_threshold']) ? 'text-rose-700 bg-rose-100/80' : 'text-purple-900 bg-purple-100/70' }} print:hidden" title="{{ ($rawStats['deviasi'] !== null && $rawStats['deviasi'] > $stageData['max_deviation_threshold']) ? 'Deviasi melebihi batas ' . number_format($stageData['max_deviation_threshold'], 0) . '%' : '' }}">
                                             {{ $rawStats['deviasi'] !== null ? number_format($rawStats['deviasi'], 2) . '%' : '-' }}
                                         </th>
                                     </tr>
                                 </thead>
                                 
                                 <!-- Detail Butir Kriteria (Bisa di Expand / Hide) -->
-                                <tbody id="criteria_tbody_{{ $stageId }}" class="stage-criteria-tbody divide-y divide-slate-100">
+                                <tbody id="criteria_tbody_{{ $stageId }}" class="stage-criteria-tbody divide-y divide-slate-100 print:!table-row-group">
                                     @foreach($stageData['criteria_rows'] as $row)
                                         @php
                                             $crit = $row['criterion'];
                                             $stats = $row['stats'];
                                         @endphp
-                                        <tr class="hover:bg-slate-50/80 transition even:bg-slate-50/30">
-                                            <td class="p-3 font-semibold text-slate-900 sticky left-0 bg-white group-hover:bg-slate-50 border-r border-slate-200">
+                                        <tr class="hover:bg-slate-50/80 transition even:bg-slate-50/30 print:break-inside-avoid">
+                                            <td class="p-3 font-semibold text-slate-900 sticky left-0 print:static bg-white group-hover:bg-slate-50 border-r border-slate-200">
                                                 <div class="flex items-center gap-1.5">
                                                     @if($crit->code)
                                                         <span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-100 text-slate-700 flex-shrink-0">
                                                             {{ $crit->code }}
                                                         </span>
                                                     @endif
-                                                    <span class="line-clamp-2" title="{{ $crit->title }}">{{ $crit->title }}</span>
+                                                    <span class="line-clamp-2 print:line-clamp-none" title="{{ $crit->title }}">{{ $crit->title }}</span>
                                                 </div>
                                             </td>
                                             @foreach($stageJudges as $judge)
                                                 @php
                                                     $sc = $row['scores_by_judge'][$judge->id] ?? null;
                                                 @endphp
-                                                <td class="p-3 text-center font-bold text-slate-800 border-r border-slate-100">
+                                                <td class="p-3 text-center font-bold text-slate-800 border-r border-slate-100 print:hidden">
                                                     {{ $sc !== null ? rtrim(rtrim(number_format($sc, 2, '.', ''), '0'), '.') : '-' }}
                                                 </td>
                                             @endforeach
-                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100">
+                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100 print:hidden">
                                                 {{ $stats['max'] !== null ? number_format($stats['max'], 2) : '-' }}
                                             </td>
-                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100">
+                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100 print:hidden">
                                                 {{ $stats['min'] !== null ? number_format($stats['min'], 2) : '-' }}
                                             </td>
-                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100">
+                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100 print:hidden">
                                                 {{ $stats['range'] !== null ? number_format($stats['range'], 2) : '-' }}
                                             </td>
-                                            <td class="p-3 text-center font-bold text-blue-900 bg-blue-50/60 border-r border-slate-100">
+                                            <td class="p-3 text-center font-bold text-blue-900 bg-blue-50/60 border-r border-slate-100 print:border-r-0">
                                                 {{ $stats['average'] !== null ? number_format($stats['average'], 2) : '-' }}
                                             </td>
-                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100">
+                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100 print:hidden">
                                                 {{ $stats['deviasi_max'] !== null ? number_format($stats['deviasi_max'], 2) : '-' }}
                                             </td>
-                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100">
+                                            <td class="p-3 text-center text-slate-600 font-medium bg-slate-50/50 border-r border-slate-100 print:hidden">
                                                 {{ $stats['deviasi_min'] !== null ? number_format($stats['deviasi_min'], 2) : '-' }}
                                             </td>
-                                            <td class="p-3 text-center font-semibold text-purple-900 bg-purple-50/60">
+                                            <td class="p-3 text-center font-semibold text-purple-900 bg-purple-50/60 print:hidden">
                                                 {{ $stats['deviasi'] !== null ? number_format($stats['deviasi'], 2) . '%' : '-' }}
                                             </td>
                                         </tr>
@@ -636,7 +639,7 @@
                             </table>
 
                             <!-- Toggle Button di bagian bawah tabel -->
-                            <div class="p-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-center">
+                            <div class="p-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-center print:hidden">
                                 <button type="button" onclick="toggleStageCriteria('{{ $stageId }}')" class="text-xs font-bold text-blue-600 hover:text-blue-800 hover:underline inline-flex items-center gap-1 transition">
                                     <span id="footer_toggle_text_{{ $stageId }}">▲ Sembunyikan Detail (Tampilkan Summary Saja)</span>
                                 </button>
