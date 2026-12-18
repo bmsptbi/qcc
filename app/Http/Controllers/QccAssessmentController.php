@@ -785,8 +785,9 @@ class QccAssessmentController extends Controller
             $isCriteria = str_contains($path, '/admin/criteria');
             $isCircles = str_contains($path, '/admin/circles') || str_contains($path, '/circles');
             $isLeaderboard = str_contains($path, '/leaderboard');
+            $isJudgeMatrix = str_contains($path, '/judge-matrix');
 
-            if (isset($query['year']) || $isCriteria || $isCircles || $isLeaderboard) {
+            if (isset($query['year']) || $isCriteria || $isCircles || $isLeaderboard || $isJudgeMatrix) {
                 if ($isLeaderboard) {
                     unset($query['year']);
                 } elseif ($year === 'all') {
@@ -902,6 +903,315 @@ class QccAssessmentController extends Controller
         }
 
         return view('qcc.leaderboard', compact('activePeriod', 'categories', 'circles', 'activeYear', 'circleStageBreakdowns'));
+    }
+
+    /**
+     * Halaman Matriks Penilaian Juri vs Circle QCC (Nilai Tertimbang / Adjustment & Line Chart Linearitas)
+     */
+    public function judgeMatrix(Request $request): View|RedirectResponse
+    {
+        if (! Auth::check()) {
+            return redirect()->guest(route('login'))->with('error', 'Silakan masuk/login terlebih dahulu untuk melihat Matriks Penilaian Juri.');
+        }
+
+        $currentYear = (int) date('Y');
+        if ($request->filled('year')) {
+            $activeYear = $request->query('year') === 'all' ? 'all' : (int) $request->query('year');
+            session(['active_year' => $activeYear]);
+        } else {
+            $activeYear = $currentYear;
+            session(['active_year' => $currentYear]);
+        }
+
+        $circleCategories = CircleCategory::where('is_active', true)->get();
+        $selectedCategoryId = $request->filled('category_id') ? (int) $request->query('category_id') : null;
+        $sort = $request->query('sort', 'code') === 'score_desc' ? 'score_desc' : 'code';
+
+        $circlesQuery = Circle::with(['category', 'department', 'assessments.judge', 'assessments.scores'])
+            ->whereIn('status', ['verified', 'evaluating', 'evaluated', 'awarded'])
+            ->whereHas('assessments.scores');
+
+        if ($activeYear !== 'all') {
+            $circlesQuery->where('year', $activeYear);
+        }
+
+        if ($selectedCategoryId !== null) {
+            $circlesQuery->where('circle_category_id', $selectedCategoryId);
+        }
+
+        if ($sort === 'score_desc') {
+            $circlesQuery->orderByDesc('final_score')->orderBy('circle_code', 'asc');
+        } else {
+            $circlesQuery->orderBy('circle_code', 'asc')->orderBy('id', 'asc');
+        }
+
+        $circles = $circlesQuery->get();
+
+        $allCategoriesByYear = $this->getCategoriesByYear();
+        $fallbackYear = $activeYear !== 'all' ? (int) $activeYear : $currentYear;
+        $stageOptions = $allCategoriesByYear->get($fallbackYear)
+            ?? $allCategoriesByYear->get(2026)
+            ?? $allCategoriesByYear->first()
+            ?? collect();
+
+        $maxDeviationSetting = (float) AppSetting::getValue('max_deviation_percentage', 15.0);
+
+        $stagePayloads = $this->buildJudgeMatrixPayloads(
+            $circles,
+            $allCategoriesByYear,
+            $stageOptions,
+            $stageOptions,
+            $maxDeviationSetting
+        );
+
+        $requestedStageId = $request->query('stage_id');
+        if ($requestedStageId !== null && $requestedStageId !== '' && isset($stagePayloads[(string) $requestedStageId])) {
+            $selectedStageKey = (string) $requestedStageId;
+        } else {
+            $firstWithData = collect($stagePayloads)
+                ->first(fn ($p, $key) => $key !== 'all' && ! empty($p['circles']));
+            $selectedStageKey = $firstWithData
+                ? $firstWithData['key']
+                : ($stageOptions->isNotEmpty() ? (string) $stageOptions->first()->id : 'all');
+        }
+
+        $valueMode = $request->query('mode') === 'adjusted' ? 'adjusted' : 'raw';
+
+        return view('qcc.judge-matrix', compact(
+            'activeYear',
+            'circleCategories',
+            'selectedCategoryId',
+            'sort',
+            'stageOptions',
+            'stagePayloads',
+            'selectedStageKey',
+            'valueMode',
+            'maxDeviationSetting'
+        ));
+    }
+
+    /**
+     * Bangun payload matriks Juri (baris) x Circle (kolom) untuk setiap tahap dan akumulasi semua tahap.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function buildJudgeMatrixPayloads(
+        $circles,
+        $categoriesByYear,
+        $fallbackCategories,
+        $stageOptions,
+        float $maxDeviationSetting
+    ): array {
+        $circleMatrices = [];
+        foreach ($circles as $circle) {
+            $cYear = (int) ($circle->year ?? 2026);
+            $cCategories = $categoriesByYear->get($cYear) ?? $fallbackCategories;
+            $circleMatrices[$circle->id] = $this->buildAssessmentMatrix(
+                $circle,
+                $cCategories,
+                $maxDeviationSetting,
+                false,
+                []
+            );
+        }
+
+        $payloads = [];
+
+        foreach ($stageOptions as $stageOpt) {
+            $sKey = (string) $stageOpt->id;
+            $stageCircles = [];
+            $judgesMap = [];
+            $cellMap = [];
+
+            foreach ($circles as $circle) {
+                $matrix = $circleMatrices[$circle->id] ?? null;
+                $stageData = $matrix['stages'][$stageOpt->id] ?? null;
+                if (! $stageData || ! $stageData['has_scores']) {
+                    continue;
+                }
+
+                $finalAdj = ! empty($stageData['adjustments']) ? end($stageData['adjustments']) : null;
+                $rawAvg = $stageData['raw_stage_stats']['average'] ?? null;
+                $adjAvg = $stageData['stage_stats']['average'] ?? null;
+
+                $stageCircles[] = [
+                    'id' => $circle->id,
+                    'code' => $circle->circle_code,
+                    'name' => $circle->circle_name,
+                    'department' => $circle->department->name ?? '-',
+                    'theme' => $circle->theme_title,
+                    'url' => route('qcc.circles.show', $circle),
+                    'raw_avg' => $rawAvg !== null ? round((float) $rawAvg, 2) : null,
+                    'adjusted_avg' => $adjAvg !== null ? round((float) $adjAvg, 2) : null,
+                    'is_adjusted' => $finalAdj !== null,
+                    'adjustment_name' => $finalAdj['name'] ?? null,
+                ];
+
+                foreach ($stageData['judges'] as $judge) {
+                    if (! isset($judgesMap[$judge->id])) {
+                        $judgesMap[$judge->id] = [
+                            'id' => $judge->id,
+                            'real_name' => $judge->name,
+                        ];
+                    }
+
+                    $rawScore = $stageData['judge_stage_scores'][$judge->id] ?? null;
+                    $adjScore = ($finalAdj && isset($finalAdj['judge_scores'][$judge->id]))
+                        ? $finalAdj['judge_scores'][$judge->id]
+                        : $rawScore;
+
+                    $rawRounded = $rawScore !== null ? round((float) $rawScore, 2) : null;
+                    $adjRounded = $adjScore !== null ? round((float) $adjScore, 2) : null;
+                    $wasAdjusted = $rawRounded !== null
+                        && $adjRounded !== null
+                        && abs($adjRounded - $rawRounded) > 0.0001;
+
+                    $cellMap[$judge->id][$circle->id] = [
+                        'raw' => $rawRounded,
+                        'adjusted' => $adjRounded,
+                        'was_adjusted' => $wasAdjusted,
+                    ];
+                }
+            }
+
+            $judgesList = collect(array_values($judgesMap))
+                ->sortBy('real_name', SORT_NATURAL | SORT_FLAG_CASE)
+                ->values()
+                ->map(function ($j, $idx) {
+                    $j['anon_name'] = 'Juri '.($idx + 1);
+
+                    return $j;
+                })
+                ->all();
+
+            $payloads[$sKey] = [
+                'key' => $sKey,
+                'label' => $stageOpt->name,
+                'weight' => (float) $stageOpt->weight_percentage,
+                'is_all_stages' => false,
+                'circles' => $stageCircles,
+                'judges' => $judgesList,
+                'cells' => $cellMap,
+            ];
+        }
+
+        // Bangun juga opsi akumulasi semua tahap (kontribusi bobot per tahap)
+        $allCirclesList = [];
+        $allJudgesMap = [];
+        $allCellMap = [];
+
+        foreach ($circles as $circle) {
+            $matrix = $circleMatrices[$circle->id] ?? null;
+            if (! $matrix) {
+                continue;
+            }
+
+            $circleRawSum = 0.0;
+            $circleAdjSum = 0.0;
+            $hasAnyScore = false;
+            $anyStageAdjusted = false;
+            $judgeContribAccum = [];
+
+            foreach ($matrix['stages'] as $stageData) {
+                if (! $stageData['has_scores']) {
+                    continue;
+                }
+                $hasAnyScore = true;
+                $weightFactor = ((float) $stageData['weight']) / 100.0;
+                $finalAdj = ! empty($stageData['adjustments']) ? end($stageData['adjustments']) : null;
+                if ($finalAdj !== null) {
+                    $anyStageAdjusted = true;
+                }
+
+                $rawAvg = $stageData['raw_stage_stats']['average'] ?? null;
+                $adjAvg = $stageData['stage_stats']['average'] ?? null;
+                if ($rawAvg !== null) {
+                    $circleRawSum += ((float) $rawAvg * $weightFactor);
+                }
+                if ($adjAvg !== null) {
+                    $circleAdjSum += ((float) $adjAvg * $weightFactor);
+                }
+
+                foreach ($stageData['judges'] as $judge) {
+                    if (! isset($allJudgesMap[$judge->id])) {
+                        $allJudgesMap[$judge->id] = [
+                            'id' => $judge->id,
+                            'real_name' => $judge->name,
+                        ];
+                    }
+
+                    $rawScore = $stageData['judge_stage_scores'][$judge->id] ?? null;
+                    $adjScore = ($finalAdj && isset($finalAdj['judge_scores'][$judge->id]))
+                        ? $finalAdj['judge_scores'][$judge->id]
+                        : $rawScore;
+
+                    if ($rawScore === null) {
+                        continue;
+                    }
+
+                    if (! isset($judgeContribAccum[$judge->id])) {
+                        $judgeContribAccum[$judge->id] = [
+                            'raw' => 0.0,
+                            'adjusted' => 0.0,
+                            'was_adjusted' => false,
+                        ];
+                    }
+
+                    $judgeContribAccum[$judge->id]['raw'] += ((float) $rawScore * $weightFactor);
+                    $judgeContribAccum[$judge->id]['adjusted'] += ((float) ($adjScore ?? $rawScore) * $weightFactor);
+                    if ($adjScore !== null && abs((float) $adjScore - (float) $rawScore) > 0.0001) {
+                        $judgeContribAccum[$judge->id]['was_adjusted'] = true;
+                    }
+                }
+            }
+
+            if (! $hasAnyScore) {
+                continue;
+            }
+
+            $allCirclesList[] = [
+                'id' => $circle->id,
+                'code' => $circle->circle_code,
+                'name' => $circle->circle_name,
+                'department' => $circle->department->name ?? '-',
+                'theme' => $circle->theme_title,
+                'url' => route('qcc.circles.show', $circle),
+                'raw_avg' => round($circleRawSum, 2),
+                'adjusted_avg' => round($circleAdjSum, 2),
+                'is_adjusted' => $anyStageAdjusted,
+                'adjustment_name' => $anyStageAdjusted ? 'Adjusted' : null,
+            ];
+
+            foreach ($judgeContribAccum as $jId => $acc) {
+                $allCellMap[$jId][$circle->id] = [
+                    'raw' => round($acc['raw'], 2),
+                    'adjusted' => round($acc['adjusted'], 2),
+                    'was_adjusted' => $acc['was_adjusted'],
+                ];
+            }
+        }
+
+        $allJudgesList = collect(array_values($allJudgesMap))
+            ->sortBy('real_name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->map(function ($j, $idx) {
+                $j['anon_name'] = 'Juri '.($idx + 1);
+
+                return $j;
+            })
+            ->all();
+
+        $payloads['all'] = [
+            'key' => 'all',
+            'label' => 'Akumulasi Semua Tahap (Kontribusi Bobot)',
+            'weight' => 100.0,
+            'is_all_stages' => true,
+            'circles' => $allCirclesList,
+            'judges' => $allJudgesList,
+            'cells' => $allCellMap,
+        ];
+
+        return $payloads;
     }
 
     /**

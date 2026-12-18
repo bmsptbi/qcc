@@ -20,6 +20,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/circles/{circle}', [QccAssessmentController::class, 'show'])->name('qcc.circles.show');
     Route::get('/circles/{circle}/export-assessment', [QccAssessmentController::class, 'exportAssessmentCsv'])->name('qcc.circles.export');
     Route::get('/leaderboard', [QccAssessmentController::class, 'leaderboard'])->name('qcc.leaderboard');
+    Route::get('/judge-matrix', [QccAssessmentController::class, 'judgeMatrix'])->name('qcc.judge-matrix');
     Route::post('/hide-judges', [QccAssessmentController::class, 'hideJudgeNames'])->name('qcc.circles.hide-judges');
     Route::post('/circles/{circle}/delete-assessments', [QccAssessmentController::class, 'deleteAssessments'])->name('qcc.circles.delete-assessments');
     Route::post('/circles/{circle}/update-status', [QccAssessmentController::class, 'updateQuickStatus'])->name('qcc.circles.update-status');

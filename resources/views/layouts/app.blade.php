@@ -212,6 +212,21 @@
                     <span class="text-[10px] opacity-75 block font-normal">Peringkat & Medali</span>
                 </div>
             </a>
+
+            <!-- Item 2b: Matriks Juri vs Circle -->
+            <a href="{{ route('qcc.judge-matrix') }}" 
+                class="flex items-center gap-3.5 px-3 py-2.5 rounded-2xl transition duration-150 {{ request()->routeIs('qcc.judge-matrix') ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/25 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 font-semibold' }}"
+                title="Matriks Juri vs Circle">
+                <div class="w-6 h-6 flex-shrink-0 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+                    </svg>
+                </div>
+                <div class="sidebar-text">
+                    <span class="text-sm block leading-tight">Matriks Juri</span>
+                    <span class="text-[10px] opacity-75 block font-normal">Juri &times; Circle &amp; Grafik</span>
+                </div>
+            </a>
             @endauth
 
             <!-- Section: Panel Admin (Only for Admin) -->
@@ -444,6 +459,14 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
                 </svg>
                 <span>Leaderboard & Hasil</span>
+            </a>
+
+            <a href="{{ route('qcc.judge-matrix') }}" onclick="closeMobileSidebar()" 
+                class="flex items-center gap-3 px-3 py-3 rounded-2xl text-sm font-bold transition {{ request()->routeIs('qcc.judge-matrix') ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50' }}">
+                <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/>
+                </svg>
+                <span>Matriks Juri vs Circle</span>
             </a>
             @endauth
 
