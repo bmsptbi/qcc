@@ -187,6 +187,27 @@
         </div>
     </div>
 
+    <!-- Ranked Circles Table: Rows = Judges, Values = Circle Name (Score) sorted DESC left-to-right -->
+    <div id="jm_ranked_card" class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/90 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+                <h2 class="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+                    Urutan Nilai Circle per Juri (Terbesar ke Terkecil)
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5" id="jm_ranked_subtitle"></p>
+            </div>
+
+            <span id="jm_ranked_counts_badge" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px] self-start sm:self-auto"></span>
+        </div>
+
+        <div class="overflow-x-auto print:overflow-visible border border-slate-200 rounded-2xl">
+            <table class="w-full text-left text-xs border-collapse" id="jm_ranked_table">
+                <thead id="jm_ranked_head"></thead>
+                <tbody id="jm_ranked_body" class="divide-y divide-slate-100"></tbody>
+            </table>
+        </div>
+    </div>
+
 </div>
 
 @if(Auth::check() && Auth::user()->isAdmin())
@@ -286,19 +307,23 @@
         const emptyState = document.getElementById('jm_empty_state');
         const chartCard = document.getElementById('jm_chart_card');
         const tableCard = document.getElementById('jm_table_card');
+        const rankedCard = document.getElementById('jm_ranked_card');
 
         if (!payload || !payload.circles || payload.circles.length === 0 || !payload.judges || payload.judges.length === 0) {
             if (emptyState) emptyState.classList.remove('hidden');
             if (chartCard) chartCard.classList.add('hidden');
             if (tableCard) tableCard.classList.add('hidden');
+            if (rankedCard) rankedCard.classList.add('hidden');
             return;
         }
 
         if (emptyState) emptyState.classList.add('hidden');
         if (chartCard) chartCard.classList.remove('hidden');
         if (tableCard) tableCard.classList.remove('hidden');
+        if (rankedCard) rankedCard.classList.remove('hidden');
 
         renderJudgeMatrixTable(payload);
+        renderJudgeRankedTable(payload);
         renderJudgeMatrixChart(payload);
     }
 
@@ -321,7 +346,7 @@
 
         // Build THEAD (Columns = Circles)
         let headHtml = '<tr class="bg-slate-100 border-b border-slate-200 text-slate-700 text-[11px] font-bold uppercase tracking-wider">';
-        headHtml += '<th class="p-3 sticky left-0 print:static bg-slate-100 z-20 border-r border-slate-200 min-w-[180px]">Dewan Juri</th>';
+        headHtml += '<th class="p-3 sticky left-0 print:static bg-slate-100 z-20 border-r border-slate-200 min-w-[180px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] print:shadow-none">Dewan Juri</th>';
 
         payload.circles.forEach(c => {
             const adjPill = (isAdjustedMode && c.is_adjusted)
@@ -352,7 +377,7 @@
 
             bodyHtml += `<tr class="hover:bg-slate-50/80 transition even:bg-slate-50/30">`;
             bodyHtml += `
-                <td class="p-3 sticky left-0 print:static bg-white border-r border-slate-200 z-10 font-bold text-slate-900 whitespace-nowrap">
+                <td class="p-3 sticky left-0 print:static bg-white border-r border-slate-200 z-10 font-bold text-slate-900 whitespace-nowrap shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] print:shadow-none">
                     <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${color}"></span>
                         <span>${escapeHtml(displayName)}</span>
@@ -435,6 +460,124 @@
         footHtml += `<td class="p-3 text-center font-mono font-black text-sm bg-blue-100/80 text-blue-950">${overallAvg}</td>`;
         footHtml += '</tr>';
         tfoot.innerHTML = footHtml;
+    }
+
+    function renderJudgeRankedTable(payload) {
+        const thead = document.getElementById('jm_ranked_head');
+        const tbody = document.getElementById('jm_ranked_body');
+        const subtitle = document.getElementById('jm_ranked_subtitle');
+        const countsBadge = document.getElementById('jm_ranked_counts_badge');
+        const rankedCard = document.getElementById('jm_ranked_card');
+        if (!thead || !tbody) return;
+
+        const isAdjustedMode = currentValueMode === 'adjusted';
+        const modeTitle = isAdjustedMode ? 'Nilai Adjustment (Kalibrasi Deviasi)' : 'Nilai Tertimbang (Skor Asli Juri)';
+
+        const judgeRows = [];
+        let maxCols = 0;
+
+        payload.judges.forEach((judge, idx) => {
+            const assessed = [];
+            payload.circles.forEach(c => {
+                const cell = payload.cells?.[judge.id]?.[c.id] ?? null;
+                if (!cell || cell[currentValueMode] === null || cell[currentValueMode] === undefined) {
+                    return;
+                }
+                assessed.push({
+                    circle: c,
+                    val: Number(cell[currentValueMode]),
+                    raw: cell.raw !== null && cell.raw !== undefined ? Number(cell.raw) : null,
+                    wasAdjusted: Boolean(cell.was_adjusted),
+                });
+            });
+
+            assessed.sort((a, b) => {
+                if (Math.abs(b.val - a.val) > 0.0001) {
+                    return b.val - a.val;
+                }
+                return String(a.circle.code || '').localeCompare(String(b.circle.code || ''));
+            });
+
+            if (assessed.length > maxCols) {
+                maxCols = assessed.length;
+            }
+
+            judgeRows.push({
+                judge,
+                color: judgePalette[idx % judgePalette.length],
+                items: assessed,
+            });
+        });
+
+        if (maxCols === 0) {
+            if (rankedCard) rankedCard.classList.add('hidden');
+            return;
+        }
+
+        if (subtitle) {
+            subtitle.textContent = `Daftar circle yang dinilai tiap juri (${modeTitle}, ${payload.label}) terurut nilai tertinggi dari kiri ke kanan.`;
+        }
+        if (countsBadge) {
+            countsBadge.textContent = `Maks. ${maxCols} Circle / Juri`;
+        }
+
+        let headHtml = '<tr class="bg-slate-100 border-b border-slate-200 text-slate-700 text-[11px] font-bold uppercase tracking-wider">';
+        headHtml += '<th class="p-3 sticky left-0 print:static bg-slate-100 z-20 border-r border-slate-200 min-w-[180px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] print:shadow-none">Dewan Juri</th>';
+        for (let k = 1; k <= maxCols; k++) {
+            headHtml += `<th class="p-2.5 text-center border-r border-slate-200 min-w-[165px] whitespace-nowrap">${k === 1 ? '#1 (Tertinggi)' : '#' + k}</th>`;
+        }
+        headHtml += '</tr>';
+        thead.innerHTML = headHtml;
+
+        let bodyHtml = '';
+        judgeRows.forEach(row => {
+            const displayName = getJudgeDisplayName(row.judge);
+            bodyHtml += '<tr class="hover:bg-slate-50/80 transition even:bg-slate-50/30">';
+            bodyHtml += `
+                <td class="p-3 sticky left-0 print:static bg-white border-r border-slate-200 z-10 font-bold text-slate-900 whitespace-nowrap shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)] print:shadow-none">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background-color: ${row.color}"></span>
+                            <span>${escapeHtml(displayName)}</span>
+                        </div>
+                        <span class="text-[10px] font-semibold text-slate-400">${row.items.length}</span>
+                    </div>
+                </td>
+            `;
+
+            for (let k = 0; k < maxCols; k++) {
+                const item = row.items[k];
+                if (!item) {
+                    bodyHtml += '<td class="p-2.5 text-center text-slate-300 border-r border-slate-100">-</td>';
+                    continue;
+                }
+
+                const scoreStr = item.val.toFixed(2);
+                const cellHighlight = (isAdjustedMode && item.wasAdjusted)
+                    ? 'bg-amber-50/80'
+                    : '';
+                const badgeClass = (isAdjustedMode && item.wasAdjusted)
+                    ? 'text-amber-950 bg-amber-200/80 px-1.5 py-0.5 rounded border border-amber-400'
+                    : 'text-blue-700';
+                const tooltip = (isAdjustedMode && item.wasAdjusted && item.raw !== null)
+                    ? `${item.circle.code} - ${item.circle.name} (Nilai awal ${item.raw.toFixed(2)} dikalibrasi ke ${scoreStr})`
+                    : `${item.circle.code} - ${item.circle.name} (${scoreStr})`;
+
+                bodyHtml += `
+                    <td class="p-2.5 text-center border-r border-slate-100 whitespace-nowrap ${cellHighlight}">
+                        <a href="${escapeHtml(item.circle.url)}" title="${escapeHtml(tooltip)}"
+                           class="inline-flex items-center gap-1 hover:underline text-slate-900 font-semibold">
+                            <span>${escapeHtml(item.circle.name)}</span>
+                            <span class="font-mono font-black ${badgeClass}">(${scoreStr})</span>
+                        </a>
+                    </td>
+                `;
+            }
+
+            bodyHtml += '</tr>';
+        });
+
+        tbody.innerHTML = bodyHtml;
     }
 
     function renderJudgeMatrixChart(payloadOverride = null) {
