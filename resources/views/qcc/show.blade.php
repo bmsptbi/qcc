@@ -1351,7 +1351,7 @@
 <!-- Modal Popup Spider Chart per Kategori Kriteria (Nilai Average) -->
 <div id="stageSpiderChartModal" onclick="if (event.target === this) closeStageSpiderChartModal()"
     class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 hidden print:hidden">
-    <div class="bg-white rounded-3xl max-w-4xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto flex flex-col">
+    <div class="bg-white rounded-3xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[94vh] overflow-y-auto flex flex-col">
         <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
@@ -1392,7 +1392,7 @@
             @endif
 
             <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none font-semibold text-slate-700 hover:bg-slate-100 transition">
-                <input type="checkbox" id="spider_scale_zoom_toggle" onchange="toggleSpiderChartScale()" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                <input type="checkbox" id="spider_scale_zoom_toggle" checked onchange="toggleSpiderChartScale()" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                 <span>Zoom Rentang Nilai</span>
             </label>
 
@@ -1409,7 +1409,7 @@
             Catatan: Terdapat kurang dari 3 Kategori Kriteria pada tahap ini. Poligon spider tampil paling optimal jika memiliki 3 atau lebih kategori berbeda.
         </p>
 
-        <div class="relative w-full h-[380px] sm:h-[460px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-3 sm:p-4">
+        <div class="relative w-full h-[460px] sm:h-[580px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-2 sm:p-3">
             <canvas id="stageSpiderChartCanvas"></canvas>
         </div>
 
@@ -2550,7 +2550,7 @@
             h1 { font-size: 18px; margin: 2px 0; font-weight: 800; }
             .theme { font-size: 11px; color: #475569; margin: 2px 0 0; }
             .chart-wrap { text-align: center; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 14px; background: #f8fafc; }
-            .chart-wrap img { max-width: 100%; max-height: 360px; height: auto; }
+            .chart-wrap img { max-width: 100%; max-height: 460px; height: auto; }
             .section-title { font-size: 13px; font-weight: 800; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; }
             .fb-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 8px; page-break-inside: avoid; }
             .fb-judge { font-size: 11px; font-weight: 800; color: #1e293b; margin-bottom: 6px; }
@@ -2606,20 +2606,21 @@
             hintEl.classList.toggle('hidden', items.length >= 3 || items.length === 0);
         }
 
-        const labels = items.map(i => wrapRadarLabel(i.label, 15));
+        const labels = items.map(i => wrapRadarLabel(i.label, 22));
         const dataValues = items.map(i => i.average);
         const numericVals = dataValues.filter(v => v !== null);
 
-        const useZoom = zoomCheckbox ? zoomCheckbox.checked : false;
+        const useZoom = zoomCheckbox ? zoomCheckbox.checked : true;
         let rMin = 0;
         let rMax = 100;
         if (useZoom && numericVals.length > 0) {
             const minVal = Math.min(...numericVals);
             const maxVal = Math.max(...numericVals);
-            rMin = Math.max(0, Math.floor((minVal - 10) / 5) * 5);
-            rMax = Math.min(100, Math.ceil((maxVal + 5) / 5) * 5);
-            if (rMax - rMin < 10) {
-                rMin = Math.max(0, rMax - 10);
+            const span = Math.max(2, maxVal - minVal);
+            rMin = Math.max(0, Math.floor(minVal - Math.max(1.5, span * 0.28)));
+            rMax = Math.min(100, Math.ceil(maxVal + Math.max(1.0, span * 0.15)));
+            if (rMax - rMin < 4) {
+                rMin = Math.max(0, rMax - 4);
             }
         }
 
@@ -2637,11 +2638,11 @@
                     borderColor: '#0284c7',
                     backgroundColor: 'rgba(2, 132, 199, 0.22)',
                     borderWidth: 2.5,
-                    pointRadius: 4,
-                    pointHoverRadius: 6,
+                    pointRadius: 5,
+                    pointHoverRadius: 7,
                     pointBackgroundColor: '#ffffff',
                     pointBorderColor: '#0284c7',
-                    pointBorderWidth: 2,
+                    pointBorderWidth: 2.5,
                 }],
             },
             options: {
@@ -2649,24 +2650,15 @@
                 maintainAspectRatio: false,
                 layout: {
                     padding: {
-                        left: 42,
-                        right: 42,
-                        top: 14,
-                        bottom: 14,
+                        left: 16,
+                        right: 16,
+                        top: 8,
+                        bottom: 8,
                     },
                 },
                 plugins: {
                     legend: {
-                        position: 'bottom',
-                        labels: {
-                            usePointStyle: true,
-                            padding: 14,
-                            font: {
-                                family: '"Plus Jakarta Sans", Inter, sans-serif',
-                                size: 11,
-                                weight: '700',
-                            },
-                        },
+                        display: false,
                     },
                     tooltip: {
                         backgroundColor: '#0f172a',
@@ -2722,12 +2714,12 @@
                             color: '#cbd5e1',
                         },
                         pointLabels: {
-                            padding: 10,
+                            padding: 8,
                             font: {
                                 family: '"Plus Jakarta Sans", Inter, sans-serif',
-                                size: 10,
+                                size: 11,
                                 weight: '700',
-                                lineHeight: 1.25,
+                                lineHeight: 1.2,
                             },
                             color: '#1e293b',
                         },
