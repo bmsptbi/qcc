@@ -1367,11 +1367,26 @@
                     Profil poligon nilai rata-rata berdasarkan <span class="font-semibold">Kategori Kriteria</span> beserta catatan &amp; saran evaluator.
                 </p>
             </div>
-            <button type="button" onclick="closeStageSpiderChartModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex-shrink-0" aria-label="Tutup Spider Chart">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                </svg>
-            </button>
+            <div class="flex items-center gap-3 flex-shrink-0 ml-auto">
+                <div id="spider_modal_final_score_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-2xs">
+                    <div class="flex flex-col items-end justify-center">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 leading-tight whitespace-nowrap">
+                            Nilai Tertimbang:
+                        </span>
+                        <span id="spider_modal_adj_badge" class="hidden text-[9px] font-black uppercase text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded mt-0.5 leading-none"></span>
+                    </div>
+                    <div class="flex flex-col items-center justify-center">
+                        <span id="spider_modal_final_score" class="px-2.5 py-1 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded-md shadow-2xs tracking-wide leading-none">-</span>
+                        <span id="spider_modal_contribution" class="text-[9px] font-bold text-slate-500 font-mono mt-0.5 leading-none whitespace-nowrap"></span>
+                    </div>
+                </div>
+
+                <button type="button" onclick="closeStageSpiderChartModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex-shrink-0" aria-label="Tutup Spider Chart">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-end gap-2 text-xs">
@@ -2342,6 +2357,8 @@
                 'stage_name' => $sData['category']->name,
                 'weight' => number_format($sData['weight'], 0) . '%',
                 'stage_avg' => $sData['stage_stats']['average'] !== null ? round((float) $sData['stage_stats']['average'], 2) : null,
+                'stage_contribution' => number_format($sData['stage_contribution'], 4),
+                'adjustment_name' => ! empty($sData['adjustments']) ? end($sData['adjustments'])['name'] : null,
                 'items' => $spiderItems,
                 'feedbacks' => $spiderFeedbacks,
             ];
@@ -2360,6 +2377,27 @@
         const badge = document.getElementById('spider_modal_stage_badge');
         if (badge) {
             badge.textContent = `${payload.stage_name} (Bobot ${payload.weight})`;
+        }
+
+        const scoreEl = document.getElementById('spider_modal_final_score');
+        const contribEl = document.getElementById('spider_modal_contribution');
+        const adjBadgeEl = document.getElementById('spider_modal_adj_badge');
+        if (scoreEl) {
+            scoreEl.textContent = payload.stage_avg !== null && payload.stage_avg !== undefined
+                ? Number(payload.stage_avg).toFixed(2)
+                : '-';
+        }
+        if (contribEl) {
+            contribEl.textContent = payload.stage_contribution ? `Bobot: ${payload.stage_contribution}` : '';
+        }
+        if (adjBadgeEl) {
+            if (payload.adjustment_name) {
+                adjBadgeEl.textContent = payload.adjustment_name;
+                adjBadgeEl.classList.remove('hidden');
+            } else {
+                adjBadgeEl.textContent = '';
+                adjBadgeEl.classList.add('hidden');
+            }
         }
 
         modal.classList.remove('hidden');
