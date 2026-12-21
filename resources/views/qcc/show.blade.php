@@ -5,6 +5,7 @@
 @section('content')
 @php
     $isJudgeUnlocked = (bool) session('admin_unlocked_judges', false);
+    $isSpiderScoresUnlocked = (bool) session('admin_unlocked_spider_scores', false);
 @endphp
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
 
@@ -872,8 +873,8 @@
 
 </div>
 
-<!-- Modal Verifikasi Password Admin untuk Menampilkan Nama Juri -->
-<div id="modal_admin_auth" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+<!-- Modal Verifikasi Password Admin untuk Menampilkan Nama Juri / Nilai Spider Chart -->
+<div id="modal_admin_auth" class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
             <div class="flex items-center gap-2.5">
@@ -882,14 +883,14 @@
                 </div>
                 <div>
                     <h3 class="text-sm sm:text-base font-bold text-slate-900">Verifikasi Hak Akses Admin</h3>
-                    <p class="text-[11px] text-slate-500">Buka nama asli dewan juri penilai</p>
+                    <p id="admin_auth_subtitle" class="text-[11px] text-slate-500">Buka nama asli dewan juri penilai</p>
                 </div>
             </div>
             <button type="button" onclick="closeAdminAuthModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold p-1 leading-none">&times;</button>
         </div>
 
         <form id="form_admin_auth" onsubmit="submitAdminAuth(event)" class="space-y-4">
-            <p class="text-xs text-slate-600 leading-relaxed">
+            <p id="admin_auth_desc" class="text-xs text-slate-600 leading-relaxed">
                 Untuk menjaga independensi penilaian, nama dewan juri disamarkan sebagai <strong>Juri 1, Juri 2, dst</strong>. Masukkan password akun Administrator untuk membuka nama asli dewan juri.
             </p>
 
@@ -1363,7 +1364,7 @@
                     Profil Nilai Average per Kategori Kriteria — {{ $circle->circle_name }}
                 </h3>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    Menampilkan rata-rata nilai (<span class="font-semibold">Average</span>) dari seluruh dewan juri yang dikelompokkan berdasarkan <span class="font-semibold">Kategori Kriteria</span>.
+                    Profil poligon nilai rata-rata berdasarkan <span class="font-semibold">Kategori Kriteria</span> beserta catatan &amp; saran evaluator.
                 </p>
             </div>
             <button type="button" onclick="closeStageSpiderChartModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex-shrink-0" aria-label="Tutup Spider Chart">
@@ -1373,24 +1374,61 @@
             </button>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div id="spider_modal_category_pills" class="flex flex-wrap items-center gap-2"></div>
+        <div class="flex flex-wrap items-center justify-end gap-2 text-xs">
+            @if(Auth::check() && Auth::user()->isAdmin())
+                <button type="button" onclick="handleToggleSpiderScores()" id="btn_toggle_spider_scores"
+                    class="px-3 py-1.5 rounded-xl {{ $isSpiderScoresUnlocked ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200' }} border font-bold text-xs transition inline-flex items-center gap-1.5 shadow-2xs"
+                    title="{{ $isSpiderScoresUnlocked ? 'Sembunyikan Label Nilai' : 'Tampilkan Label Nilai (Verifikasi Password Admin)' }}">
+                    <svg id="icon_toggle_spider_scores" class="w-3.5 h-3.5 {{ $isSpiderScoresUnlocked ? 'text-amber-700' : 'text-slate-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        @if($isSpiderScoresUnlocked)
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        @else
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                        @endif
+                    </svg>
+                    <span id="text_toggle_spider_scores">{{ $isSpiderScoresUnlocked ? 'Sembunyikan Nilai' : 'Tampilkan Nilai' }}</span>
+                </button>
+            @endif
 
             <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none font-semibold text-slate-700 hover:bg-slate-100 transition">
                 <input type="checkbox" id="spider_scale_zoom_toggle" onchange="toggleSpiderChartScale()" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                 <span>Zoom Rentang Nilai</span>
             </label>
+
+            <button type="button" onclick="exportSpiderChartPdf()"
+                class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition inline-flex items-center gap-1.5 shadow-xs">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                </svg>
+                <span>Export PDF</span>
+            </button>
         </div>
 
         <p id="spider_modal_few_categories_hint" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
             Catatan: Terdapat kurang dari 3 Kategori Kriteria pada tahap ini. Poligon spider tampil paling optimal jika memiliki 3 atau lebih kategori berbeda.
         </p>
 
-        <div class="relative w-full h-[360px] sm:h-[430px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-3 sm:p-4">
+        <div class="relative w-full h-[380px] sm:h-[460px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-3 sm:p-4">
             <canvas id="stageSpiderChartCanvas"></canvas>
+        </div>
+
+        <!-- Catatan & Saran Evaluator di dalam Popup Spider Chart -->
+        <div id="spider_modal_feedback_section" class="rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-2">
+                <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                    <svg class="w-4 h-4 text-indigo-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
+                    </svg>
+                    <span>Catatan &amp; Saran Evaluator</span>
+                </h4>
+                <span id="spider_modal_feedback_count" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600"></span>
+            </div>
+            <div id="spider_modal_feedback_list" class="space-y-2.5"></div>
         </div>
     </div>
 </div>
+<iframe id="spider_pdf_print_frame" class="hidden" title="Export PDF Spider Chart"></iframe>
 @endauth
 @endsection
 
@@ -1632,6 +1670,8 @@
     }
 
     let isJudgeNamesRevealed = {{ $isJudgeUnlocked ? 'true' : 'false' }};
+    let isSpiderScoresRevealed = {{ $isSpiderScoresUnlocked ? 'true' : 'false' }};
+    let pendingAdminAuthScope = 'judges';
 
     function handleToggleJudgeNames() {
         if (isJudgeNamesRevealed) {
@@ -1642,17 +1682,33 @@
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                }
+                },
+                body: JSON.stringify({ scope: 'judges' })
             });
         } else {
-            openAdminAuthModal();
+            openAdminAuthModal('judges');
         }
     }
 
-    function openAdminAuthModal() {
+    function openAdminAuthModal(scope = 'judges') {
+        pendingAdminAuthScope = scope;
         const modal = document.getElementById('modal_admin_auth');
         const pwd = document.getElementById('admin_auth_password');
         const err = document.getElementById('admin_auth_error');
+        const subtitle = document.getElementById('admin_auth_subtitle');
+        const desc = document.getElementById('admin_auth_desc');
+        const btnText = document.getElementById('btn_submit_auth_text');
+
+        if (scope === 'spider_scores') {
+            if (subtitle) subtitle.textContent = 'Tampilkan label nilai pada Spider Chart';
+            if (desc) desc.innerHTML = 'Label angka nilai pada Spider Chart disembunyikan secara default. Masukkan password akun Administrator untuk menampilkan angka/label nilai.';
+            if (btnText) btnText.innerText = 'Tampilkan Nilai';
+        } else {
+            if (subtitle) subtitle.textContent = 'Buka nama asli dewan juri penilai';
+            if (desc) desc.innerHTML = 'Untuk menjaga independensi penilaian, nama dewan juri disamarkan sebagai <strong>Juri 1, Juri 2, dst</strong>. Masukkan password akun Administrator untuk membuka nama asli dewan juri.';
+            if (btnText) btnText.innerText = 'Buka Nama Juri';
+        }
+
         if (err) {
             err.innerText = '';
             err.classList.add('hidden');
@@ -1707,14 +1763,22 @@
                     'Accept': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify({ password: pwdInput.value })
+                body: JSON.stringify({
+                    password: pwdInput.value,
+                    scope: pendingAdminAuthScope
+                })
             });
 
             const data = await response.json();
 
             if (response.ok && data.success) {
+                const verifiedScope = pendingAdminAuthScope;
                 closeAdminAuthModal();
-                setJudgeNamesState(true);
+                if (verifiedScope === 'spider_scores') {
+                    setSpiderScoresState(true);
+                } else {
+                    setJudgeNamesState(true);
+                }
             } else {
                 errBox.innerText = data.message || 'Password Administrator tidak cocok.';
                 errBox.classList.remove('hidden');
@@ -1725,7 +1789,7 @@
             errBox.classList.remove('hidden');
         } finally {
             btnSubmit.disabled = false;
-            btnText.innerText = 'Buka Nama Juri';
+            btnText.innerText = pendingAdminAuthScope === 'spider_scores' ? 'Tampilkan Nilai' : 'Buka Nama Juri';
         }
     }
 
@@ -2233,17 +2297,50 @@
                 $avg = count($vals) > 0 ? round(array_sum($vals) / count($vals), 2) : null;
                 $spiderItems[] = [
                     'label' => $grp['label'],
-                    'short_label' => \Illuminate\Support\Str::limit($grp['label'], 22),
                     'average' => $avg,
                     'count' => count($grp['codes']) > 0 ? count($grp['codes']) : count($vals),
                     'codes' => implode(', ', $grp['codes']),
                 ];
             }
 
+            $spiderFeedbacks = [];
+            $handledSpiderJudgeIds = [];
+            foreach ($sData['judges'] as $idx => $judge) {
+                $fb = $sData['judge_feedback'][$judge->id] ?? null;
+                $handledSpiderJudgeIds[] = $judge->id;
+                $strengthText = trim((string) ($fb['strengths'] ?? ''));
+                $improvementText = trim((string) ($fb['improvements'] ?? ''));
+                if ($strengthText !== '' || $improvementText !== '') {
+                    $spiderFeedbacks[] = [
+                        'anon_label' => 'Juri ' . ($idx + 1),
+                        'real_name' => $judge->name ?? ('Juri ' . ($idx + 1)),
+                        'strengths' => $strengthText,
+                        'improvements' => $improvementText,
+                    ];
+                }
+            }
+            foreach (($sData['judge_feedback'] ?? []) as $jId => $fb) {
+                if (in_array($jId, $handledSpiderJudgeIds, true)) {
+                    continue;
+                }
+                $strengthText = trim((string) ($fb['strengths'] ?? ''));
+                $improvementText = trim((string) ($fb['improvements'] ?? ''));
+                if ($strengthText !== '' || $improvementText !== '') {
+                    $spiderFeedbacks[] = [
+                        'anon_label' => 'Juri Draft',
+                        'real_name' => $fb['judge']->name ?? 'Juri Draft',
+                        'strengths' => $strengthText,
+                        'improvements' => $improvementText,
+                    ];
+                }
+            }
+
             $stageSpiderPayloads[(string) $sId] = [
                 'stage_name' => $sData['category']->name,
                 'weight' => number_format($sData['weight'], 0) . '%',
+                'stage_avg' => $sData['stage_stats']['average'] !== null ? round((float) $sData['stage_stats']['average'], 2) : null,
                 'items' => $spiderItems,
+                'feedbacks' => $spiderFeedbacks,
             ];
         }
     @endphp
@@ -2264,6 +2361,7 @@
 
         modal.classList.remove('hidden');
         renderStageSpiderChart(payload);
+        renderSpiderModalFeedback(payload);
     }
 
     function closeStageSpiderChartModal() {
@@ -2277,9 +2375,220 @@
         }
     }
 
+    function handleToggleSpiderScores() {
+        if (isSpiderScoresRevealed) {
+            setSpiderScoresState(false);
+            fetch('{{ route('qcc.circles.hide-judges') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                },
+                body: JSON.stringify({ scope: 'spider_scores' })
+            });
+        } else {
+            openAdminAuthModal('spider_scores');
+        }
+    }
+
+    function setSpiderScoresState(revealed) {
+        isSpiderScoresRevealed = revealed;
+        const btn = document.getElementById('btn_toggle_spider_scores');
+        const icon = document.getElementById('icon_toggle_spider_scores');
+        const text = document.getElementById('text_toggle_spider_scores');
+
+        if (btn && icon && text) {
+            if (revealed) {
+                btn.className = 'px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-xs transition inline-flex items-center gap-1.5 shadow-2xs';
+                btn.title = 'Sembunyikan Label Nilai';
+                icon.className = 'w-3.5 h-3.5 text-amber-700';
+                icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />`;
+                text.textContent = 'Sembunyikan Nilai';
+            } else {
+                btn.className = 'px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs transition inline-flex items-center gap-1.5 shadow-2xs';
+                btn.title = 'Tampilkan Label Nilai (Verifikasi Password Admin)';
+                icon.className = 'w-3.5 h-3.5 text-slate-600';
+                icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>`;
+                text.textContent = 'Tampilkan Nilai';
+            }
+        }
+
+        if (currentSpiderStageId && stageSpiderPayloads[currentSpiderStageId]) {
+            renderStageSpiderChart(stageSpiderPayloads[currentSpiderStageId]);
+        }
+    }
+
+    function wrapRadarLabel(label, maxLineLength = 15) {
+        const words = String(label || '').trim().split(/\s+/);
+        if (words.length <= 1 && String(label || '').length <= maxLineLength) {
+            return label;
+        }
+        const lines = [];
+        let current = '';
+        words.forEach(word => {
+            if (!current) {
+                current = word;
+            } else if ((current + ' ' + word).length <= maxLineLength) {
+                current += ' ' + word;
+            } else {
+                lines.push(current);
+                current = word;
+            }
+        });
+        if (current) lines.push(current);
+        return lines;
+    }
+
+    function escapeSpiderHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function renderSpiderModalFeedback(payload) {
+        const listEl = document.getElementById('spider_modal_feedback_list');
+        const countEl = document.getElementById('spider_modal_feedback_count');
+        if (!listEl) return;
+
+        const feedbacks = payload.feedbacks || [];
+        if (countEl) {
+            countEl.textContent = `${feedbacks.length} Evaluator`;
+        }
+
+        if (feedbacks.length === 0) {
+            listEl.innerHTML = '<p class="text-xs text-slate-400 italic py-2 text-center">Belum ada catatan atau saran evaluator untuk tahap ini.</p>';
+            return;
+        }
+
+        listEl.innerHTML = feedbacks.map(fb => {
+            const judgeName = isJudgeNamesRevealed ? fb.real_name : fb.anon_label;
+            const strengthsHtml = fb.strengths
+                ? `<div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                        <span class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 mb-1">1. Kelebihan &amp; Keunggulan (Strengths)</span>
+                        <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">${escapeSpiderHtml(fb.strengths)}</p>
+                   </div>`
+                : '';
+            const improvementsHtml = fb.improvements
+                ? `<div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                        <span class="block text-[10px] font-extrabold uppercase tracking-wider text-amber-800 mb-1">2. Saran Perbaikan (Opportunities for Improvement)</span>
+                        <p class="text-xs text-slate-700 leading-relaxed whitespace-pre-line">${escapeSpiderHtml(fb.improvements)}</p>
+                   </div>`
+                : '';
+
+            return `
+                <div class="p-3 rounded-xl bg-white border border-slate-200/80 space-y-2">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold text-[11px]">${escapeSpiderHtml(judgeName)}</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        ${strengthsHtml}
+                        ${improvementsHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function exportSpiderChartPdf() {
+        const payload = currentSpiderStageId ? stageSpiderPayloads[currentSpiderStageId] : null;
+        const iframe = document.getElementById('spider_pdf_print_frame');
+        if (!payload || !stageSpiderChartInstance || !iframe) return;
+
+        const chartImgSrc = stageSpiderChartInstance.toBase64Image('image/png', 1.0);
+        const feedbacks = payload.feedbacks || [];
+
+        const feedbackRowsHtml = feedbacks.length > 0
+            ? feedbacks.map(fb => {
+                const judgeName = isJudgeNamesRevealed ? fb.real_name : fb.anon_label;
+                return `
+                    <div class="fb-card">
+                        <div class="fb-judge">${escapeSpiderHtml(judgeName)}</div>
+                        <div class="fb-grid">
+                            ${fb.strengths ? `<div class="fb-box strength"><div class="fb-label">1. Kelebihan &amp; Keunggulan (Strengths)</div><div class="fb-text">${escapeSpiderHtml(fb.strengths)}</div></div>` : ''}
+                            ${fb.improvements ? `<div class="fb-box improve"><div class="fb-label">2. Saran Perbaikan (Opportunities for Improvement)</div><div class="fb-text">${escapeSpiderHtml(fb.improvements)}</div></div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('')
+            : '<p class="empty-note">Belum ada catatan atau saran evaluator untuk tahap ini.</p>';
+
+        const scoreBadgeHtml = isSpiderScoresRevealed && payload.stage_avg !== null
+            ? `<span class="badge score">Nilai Tertimbang: ${Number(payload.stage_avg).toFixed(2)} / 100</span>`
+            : '';
+
+        const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Spider Chart - {{ $circle->circle_name }} - ${escapeSpiderHtml(payload.stage_name)}</title>
+<style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: "Plus Jakarta Sans", Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; }
+    .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+    .badge.stage { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+    .badge.score { background: #fef08a; color: #0f172a; border-color: #facc15; }
+    h1 { font-size: 18px; margin: 2px 0; font-weight: 800; }
+    .theme { font-size: 11px; color: #475569; margin: 2px 0 0; }
+    .chart-wrap { text-align: center; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 14px; background: #f8fafc; }
+    .chart-wrap img { max-width: 100%; max-height: 360px; height: auto; }
+    .section-title { font-size: 13px; font-weight: 800; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; }
+    .fb-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 8px; page-break-inside: avoid; }
+    .fb-judge { font-size: 11px; font-weight: 800; color: #1e293b; margin-bottom: 6px; }
+    .fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .fb-box { border-radius: 8px; padding: 8px; border: 1px solid #e2e8f0; }
+    .fb-box.strength { background: #ecfdf5; border-color: #a7f3d0; }
+    .fb-box.improve { background: #fffbeb; border-color: #fde68a; }
+    .fb-label { font-size: 9px; font-weight: 800; text-transform: uppercase; margin-bottom: 4px; color: #334155; }
+    .fb-text { font-size: 11px; line-height: 1.45; white-space: pre-line; color: #1e293b; }
+    .empty-note { font-size: 11px; color: #64748b; font-style: italic; }
+</style>
+</head>
+<body>
+    <div class="header">
+        <div class="meta">
+            <span class="badge">{{ $circle->circle_code }}</span>
+            <span class="badge">{{ $circle->department->name ?? '-' }}</span>
+            <span class="badge stage">${escapeSpiderHtml(payload.stage_name)} (Bobot ${escapeSpiderHtml(payload.weight)})</span>
+            ${scoreBadgeHtml}
+        </div>
+        <h1>{{ $circle->circle_name }}</h1>
+        <p class="theme">"{{ $circle->theme_title }}"</p>
+    </div>
+    <div class="chart-wrap">
+        <img id="pdf_spider_img" src="${chartImgSrc}" alt="Spider Chart Kategori Kriteria">
+    </div>
+    <h2 class="section-title">Catatan &amp; Saran Evaluator</h2>
+    ${feedbackRowsHtml}
+</body>
+</html>`;
+
+        const doc = iframe.contentWindow.document;
+        doc.open();
+        doc.write(html);
+        doc.close();
+
+        const triggerPrint = () => {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        };
+
+        const imgEl = doc.getElementById('pdf_spider_img');
+        if (imgEl && !imgEl.complete) {
+            imgEl.onload = triggerPrint;
+        } else {
+            setTimeout(triggerPrint, 120);
+        }
+    }
+
     function renderStageSpiderChart(payload) {
         const canvas = document.getElementById('stageSpiderChartCanvas');
-        const pillsWrap = document.getElementById('spider_modal_category_pills');
         const hintEl = document.getElementById('spider_modal_few_categories_hint');
         const zoomCheckbox = document.getElementById('spider_scale_zoom_toggle');
         if (!canvas || typeof Chart === 'undefined') return;
@@ -2289,20 +2598,7 @@
             hintEl.classList.toggle('hidden', items.length >= 3 || items.length === 0);
         }
 
-        if (pillsWrap) {
-            pillsWrap.innerHTML = '';
-            items.forEach(item => {
-                const pill = document.createElement('span');
-                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-slate-800';
-                const valTxt = item.average !== null ? item.average.toFixed(2) : '-';
-                const countTxt = item.count > 1 ? ` · ${item.count} item` : '';
-                pill.title = item.codes ? `${item.label} (${item.codes})` : item.label;
-                pill.textContent = `${item.label}: ${valTxt}${countTxt}`;
-                pillsWrap.appendChild(pill);
-            });
-        }
-
-        const labels = items.map(i => i.short_label);
+        const labels = items.map(i => wrapRadarLabel(i.label, 15));
         const dataValues = items.map(i => i.average);
         const numericVals = dataValues.filter(v => v !== null);
 
@@ -2328,7 +2624,7 @@
             data: {
                 labels: labels,
                 datasets: [{
-                    label: 'Rata-rata Kategori Kriteria (Average)',
+                    label: 'Profil Kategori Kriteria',
                     data: dataValues,
                     borderColor: '#0284c7',
                     backgroundColor: 'rgba(2, 132, 199, 0.22)',
@@ -2343,6 +2639,14 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                layout: {
+                    padding: {
+                        left: 42,
+                        right: 42,
+                        top: 14,
+                        bottom: 14,
+                    },
+                },
                 plugins: {
                     legend: {
                         position: 'bottom',
@@ -2373,13 +2677,16 @@
                             title: function(ctxItems) {
                                 if (!ctxItems.length) return '';
                                 const idx = ctxItems[0].dataIndex;
-                                return items[idx]?.label || ctxItems[0].label;
+                                return items[idx]?.label || '';
                             },
                             label: function(ctx) {
-                                const val = ctx.parsed.r;
                                 const item = items[ctx.dataIndex];
-                                const valStr = val !== null && val !== undefined ? Number(val).toFixed(2) : '-';
                                 const extra = item?.codes ? ` (${item.codes})` : '';
+                                if (!isSpiderScoresRevealed) {
+                                    return ` Nilai disembunyikan${extra}`;
+                                }
+                                const val = ctx.parsed.r;
+                                const valStr = val !== null && val !== undefined ? Number(val).toFixed(2) : '-';
                                 return ` Average: ${valStr}${extra}`;
                             },
                         },
@@ -2390,6 +2697,7 @@
                         min: rMin,
                         max: rMax,
                         ticks: {
+                            display: isSpiderScoresRevealed,
                             stepSize: useZoom ? undefined : 20,
                             backdropColor: 'transparent',
                             font: {
@@ -2406,10 +2714,12 @@
                             color: '#cbd5e1',
                         },
                         pointLabels: {
+                            padding: 10,
                             font: {
                                 family: '"Plus Jakarta Sans", Inter, sans-serif',
-                                size: 11,
+                                size: 10,
                                 weight: '700',
+                                lineHeight: 1.25,
                             },
                             color: '#1e293b',
                         },

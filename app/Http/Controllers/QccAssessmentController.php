@@ -1844,9 +1844,11 @@ class QccAssessmentController extends Controller
         ]);
 
         $password = $request->input('password');
-        $sessionKey = $request->input('scope') === 'leaderboard_circles'
-            ? 'admin_unlocked_leaderboard_circles'
-            : 'admin_unlocked_judges';
+        $sessionKey = match ($request->input('scope')) {
+            'leaderboard_circles' => 'admin_unlocked_leaderboard_circles',
+            'spider_scores' => 'admin_unlocked_spider_scores',
+            default => 'admin_unlocked_judges',
+        };
 
         // Jika user sedang login dan merupakan admin
         if (Auth::check() && Auth::user()->isAdmin()) {
@@ -1889,9 +1891,11 @@ class QccAssessmentController extends Controller
      */
     public function hideJudgeNames(Request $request): JsonResponse
     {
-        $sessionKey = $request->input('scope') === 'leaderboard_circles'
-            ? 'admin_unlocked_leaderboard_circles'
-            : 'admin_unlocked_judges';
+        $sessionKey = match ($request->input('scope')) {
+            'leaderboard_circles' => 'admin_unlocked_leaderboard_circles',
+            'spider_scores' => 'admin_unlocked_spider_scores',
+            default => 'admin_unlocked_judges',
+        };
         session()->forget($sessionKey);
 
         return response()->json([
