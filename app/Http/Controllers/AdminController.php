@@ -1782,11 +1782,23 @@ class AdminController extends Controller
             $validated['is_active'] = $request->boolean('is_active');
         }
 
-        $criterion->update($validated);
-        $criterion->refresh();
-        $year = (int) ($criterion->category?->year ?? 2026);
+        $oldYear = (int) ($criterion->category?->year ?? 2026);
 
-        app(QccAssessmentController::class)->recalculateForYear($year);
+        $criterion->update($validated);
+        $needsRecalculation = $criterion->wasChanged(['criteria_category_id', 'weight', 'is_active']);
+
+        if ($criterion->wasChanged('criteria_category_id')) {
+            $criterion->load('category');
+        }
+        $year = (int) ($criterion->category?->year ?? $oldYear);
+
+        if ($needsRecalculation) {
+            $assessmentController = app(QccAssessmentController::class);
+            $assessmentController->recalculateForYear($year);
+            if ($year !== $oldYear) {
+                $assessmentController->recalculateForYear($oldYear);
+            }
+        }
 
         return redirect()->route('admin.criteria.index', ['year' => $year])
             ->with('success', "Butir kriteria [{$criterion->code}] {$criterion->title} berhasil diperbarui!");

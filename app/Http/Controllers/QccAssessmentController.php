@@ -2067,17 +2067,66 @@ class QccAssessmentController extends Controller
      */
     public function recalculateForYear(int $year): void
     {
+        $categories = CriteriaCategory::getOrderedForYear($year);
+        $maxDeviationSetting = (float) AppSetting::getValue('max_deviation_percentage', 15.0);
+
+        $activeCriteriaLookup = [];
+        foreach ($categories as $cat) {
+            $catWeight = (float) $cat->weight_percentage;
+            foreach ($cat->criteria as $crit) {
+                if (! $crit->is_active) {
+                    continue;
+                }
+                $activeCriteriaLookup[$crit->id] = [
+                    'effective_weight' => (float) $crit->effective_weight,
+                    'cat_weight' => $catWeight,
+                ];
+            }
+        }
+
         $circles = Circle::where('year', $year)
             ->whereHas('assessments')
-            ->with('assessments')
+            ->with(['assessments.judge', 'assessments.scores'])
             ->get();
 
-        foreach ($circles as $circle) {
-            foreach ($circle->assessments as $assessment) {
-                $this->recalculateSingleAssessment($assessment, false);
+        DB::transaction(function () use ($circles, $categories, $activeCriteriaLookup, $maxDeviationSetting) {
+            foreach ($circles as $circle) {
+                foreach ($circle->assessments as $assessment) {
+                    $activeScores = $assessment->scores->filter(
+                        fn ($item) => isset($activeCriteriaLookup[$item->assessment_criterion_id])
+                    );
+
+                    $totalScoreRaw = 0.0;
+                    $totalWeightedScore = 0.0;
+                    $countScored = $activeScores->count();
+
+                    foreach ($activeScores as $item) {
+                        $meta = $activeCriteriaLookup[$item->assessment_criterion_id];
+                        $score = (float) $item->score;
+                        $subtotalInParent = round(($score * $meta['effective_weight']) / 100, 2);
+
+                        if (round((float) $item->weighted_score, 2) !== $subtotalInParent) {
+                            $item->weighted_score = $subtotalInParent;
+                            $item->saveQuietly();
+                        }
+
+                        $totalScoreRaw += $score;
+                        $totalWeightedScore += (($score * $meta['effective_weight']) / 100) * ($meta['cat_weight'] / 100);
+                    }
+
+                    $newTotal = $countScored > 0 ? round($totalScoreRaw / $countScored, 2) : 0.0;
+                    $newWeighted = round($totalWeightedScore, 2);
+                    if (round((float) $assessment->total_score, 2) !== $newTotal
+                        || round((float) $assessment->weighted_score, 2) !== $newWeighted) {
+                        $assessment->total_score = $newTotal;
+                        $assessment->weighted_score = $newWeighted;
+                        $assessment->saveQuietly();
+                    }
+                }
+
+                $this->recalculateCircleScoreAndStatus($circle, $categories, $maxDeviationSetting);
             }
-            $this->recalculateCircleScoreAndStatus($circle);
-        }
+        });
     }
 
     /**
@@ -2088,13 +2137,16 @@ class QccAssessmentController extends Controller
      * - evaluating: ketika ada penilaian di salah satu tahap (belum semua tahap selesai)
      * - evaluated: ketika semua tahap penilaian telah selesai dinilai
      */
-    protected function recalculateCircleScoreAndStatus(Circle $circle): void
-    {
+    protected function recalculateCircleScoreAndStatus(
+        Circle $circle,
+        $preloadedCategories = null,
+        ?float $maxDeviationThreshold = null
+    ): void {
         $this->cohortStageScoresCache = [];
         $circleYear = (int) ($circle->year ?? 2026);
-        $categories = CriteriaCategory::getOrderedForYear($circleYear);
+        $categories = $preloadedCategories ?? CriteriaCategory::getOrderedForYear($circleYear);
 
-        $matrixData = $this->buildAssessmentMatrix($circle, $categories);
+        $matrixData = $this->buildAssessmentMatrix($circle, $categories, $maxDeviationThreshold, false, []);
         $finalScore = $matrixData['final_score'];
         $circle->final_score = $finalScore;
 
