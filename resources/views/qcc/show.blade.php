@@ -323,12 +323,12 @@
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 print:hidden">
             <!-- Stage Navigation Tabs -->
             <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 text-xs font-bold scrollbar-none">
-                <button type="button" onclick="selectMatrixStageTab('all')" data-tab-id="all" 
+                <button type="button" onclick="selectMatrixStageTab('all')" data-tab-id="all" data-stage-name="Semua Tahap Penilaian"
                     class="matrix-tab-btn px-3 py-1.5 rounded-lg bg-blue-600 text-white transition shadow-2xs whitespace-nowrap">
                     Semua Tahap Penilaian
                 </button>
                 @foreach($stagesMatrix as $stageId => $stageData)
-                    <button type="button" onclick="selectMatrixStageTab('{{ $stageId }}')" data-tab-id="{{ $stageId }}" 
+                    <button type="button" onclick="selectMatrixStageTab('{{ $stageId }}')" data-tab-id="{{ $stageId }}" data-stage-name="{{ $stageData['category']->name }}"
                         class="matrix-tab-btn px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition whitespace-nowrap">
                         {{ $stageData['category']->name }} ({{ number_format($stageData['weight'], 0) }}%)
                     </button>
@@ -385,7 +385,7 @@
                 </a>
 
                 <!-- Print Button -->
-                <button type="button" onclick="window.print()" 
+                <button type="button" onclick="printSummaryMatrixPdf()" 
                     class="p-2 sm:p-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition inline-flex items-center justify-center shadow-2xs"
                     title="Cetak Halaman"
                     aria-label="Cetak Halaman">
@@ -1601,6 +1601,8 @@
         });
     }
 
+    let currentMatrixStageTabLabel = 'Semua Tahap Penilaian';
+
     function selectMatrixStageTab(tabId) {
         document.querySelectorAll('.stage-matrix-panel').forEach(panel => {
             if (tabId === 'all') {
@@ -1613,6 +1615,7 @@
         document.querySelectorAll('.matrix-tab-btn').forEach(btn => {
             const isActive = btn.dataset.tabId === String(tabId);
             if (isActive) {
+                currentMatrixStageTabLabel = btn.dataset.stageName || btn.textContent.trim();
                 btn.classList.add('bg-blue-600', 'text-white', 'shadow-xs');
                 btn.classList.remove('bg-slate-100', 'text-slate-700', 'hover:bg-slate-200');
             } else {
@@ -2503,6 +2506,37 @@
     @endphp
     const spiderCircleMeta = @json($spiderCircleMeta);
 
+    function buildStagePdfTitle(stageLabel) {
+        const clean = (s) => String(s ?? '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+        return [clean(stageLabel), clean(spiderCircleMeta.name), clean(spiderCircleMeta.theme)]
+            .filter(Boolean)
+            .join(' - ');
+    }
+
+    function printWithTemporaryTitle(targetWindow, customTitle) {
+        const originalTitle = document.title;
+        let restored = false;
+        const restoreTitle = () => {
+            if (restored) return;
+            restored = true;
+            document.title = originalTitle;
+        };
+
+        document.title = customTitle;
+        window.addEventListener('afterprint', restoreTitle, { once: true });
+        if (targetWindow && targetWindow !== window) {
+            targetWindow.addEventListener('afterprint', restoreTitle, { once: true });
+        }
+
+        targetWindow.focus();
+        targetWindow.print();
+        setTimeout(restoreTitle, 1500);
+    }
+
+    function printSummaryMatrixPdf() {
+        printWithTemporaryTitle(window, buildStagePdfTitle(currentMatrixStageTabLabel));
+    }
+
     function exportSpiderChartPdf() {
         const payload = currentSpiderStageId ? stageSpiderPayloads[currentSpiderStageId] : null;
         const iframe = document.getElementById('spider_pdf_print_frame');
@@ -2530,12 +2564,14 @@
             ? `<span class="badge score">Nilai Tertimbang: ${Number(payload.stage_avg).toFixed(2)} / 100</span>`
             : '';
 
+        const pdfTitle = buildStagePdfTitle(payload.stage_name);
+
         const doc = iframe.contentWindow.document;
         doc.open();
         doc.write('<' + '!DOCTYPE html><' + 'html lang="id"><' + 'head><meta charset="UTF-8"><' + '/head><' + 'body><' + '/body><' + '/html>');
         doc.close();
 
-        doc.title = `Spider Chart - ${spiderCircleMeta.name} - ${payload.stage_name}`;
+        doc.title = pdfTitle;
 
         const styleEl = doc.createElement('style');
         styleEl.textContent = `
@@ -2583,8 +2619,7 @@
         `;
 
         const triggerPrint = () => {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
+            printWithTemporaryTitle(iframe.contentWindow, pdfTitle);
         };
 
         const imgEl = doc.getElementById('pdf_spider_img');
