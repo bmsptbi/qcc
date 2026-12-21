@@ -1369,12 +1369,9 @@
             </div>
             <div class="flex items-center gap-2.5 flex-shrink-0 ml-auto flex-wrap justify-end">
                 <div id="spider_modal_final_score_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-2xs">
-                    <div class="flex flex-col items-end justify-center">
-                        <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 leading-tight whitespace-nowrap">
-                            Nilai Tahap:
-                        </span>
-                        <span id="spider_modal_adj_badge" class="hidden text-[9px] font-black uppercase text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded mt-0.5 leading-none"></span>
-                    </div>
+                    <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 leading-tight whitespace-nowrap">
+                        Nilai Tahap:
+                    </span>
                     <div class="flex flex-col items-center justify-center">
                         <span id="spider_modal_final_score" class="px-2.5 py-1 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded-md shadow-2xs tracking-wide leading-none">-</span>
                         <span id="spider_modal_contribution" class="text-[9px] font-bold text-slate-500 font-mono mt-0.5 leading-none whitespace-nowrap"></span>
@@ -2369,9 +2366,8 @@
                 'stage_name' => $sData['category']->name,
                 'weight' => number_format($sData['weight'], 0) . '%',
                 'stage_avg' => $sData['stage_stats']['average'] !== null ? round((float) $sData['stage_stats']['average'], 2) : null,
-                'stage_contribution' => number_format($sData['stage_contribution'], 4),
-                'cumulative_weighted_score' => round((float) ($sData['cumulative_weighted_score'] ?? 0), 4),
-                'adjustment_name' => ! empty($sData['adjustments']) ? end($sData['adjustments'])['name'] : null,
+                'stage_contribution' => number_format((float) $sData['stage_contribution'], 2),
+                'cumulative_weighted_score' => round((float) ($sData['cumulative_weighted_score'] ?? 0), 2),
                 'items' => $spiderItems,
                 'feedbacks' => $spiderFeedbacks,
             ];
@@ -2395,7 +2391,6 @@
         const scoreEl = document.getElementById('spider_modal_final_score');
         const contribEl = document.getElementById('spider_modal_contribution');
         const cumulativeEl = document.getElementById('spider_modal_cumulative_score');
-        const adjBadgeEl = document.getElementById('spider_modal_adj_badge');
         if (scoreEl) {
             scoreEl.textContent = payload.stage_avg !== null && payload.stage_avg !== undefined
                 ? Number(payload.stage_avg).toFixed(2)
@@ -2406,17 +2401,8 @@
         }
         if (cumulativeEl) {
             cumulativeEl.textContent = payload.cumulative_weighted_score !== null && payload.cumulative_weighted_score !== undefined
-                ? Number(payload.cumulative_weighted_score).toFixed(4)
+                ? Number(payload.cumulative_weighted_score).toFixed(2)
                 : '-';
-        }
-        if (adjBadgeEl) {
-            if (payload.adjustment_name) {
-                adjBadgeEl.textContent = payload.adjustment_name;
-                adjBadgeEl.classList.remove('hidden');
-            } else {
-                adjBadgeEl.textContent = '';
-                adjBadgeEl.classList.add('hidden');
-            }
         }
 
         modal.classList.remove('hidden');
@@ -2619,7 +2605,7 @@
 
         const scoreBadgeHtml = isSpiderScoresRevealed && payload.stage_avg !== null
             ? `<span class="badge score">Nilai Tahap: ${Number(payload.stage_avg).toFixed(2)} / 100</span>` +
-              `<span class="badge score">Total Tertimbang (s/d Tahap Ini): ${Number(payload.cumulative_weighted_score ?? 0).toFixed(4)}</span>`
+              `<span class="badge score">Total Tertimbang (s/d Tahap Ini): ${Number(payload.cumulative_weighted_score ?? 0).toFixed(2)}</span>`
             : '';
 
         const pdfTitle = buildStagePdfTitle(payload.stage_name);
