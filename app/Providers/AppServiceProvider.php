@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\AssessmentCriterion;
 use App\Models\AssessmentPeriod;
 use App\Models\AssessmentStageFeedback;
 use App\Models\Circle;
@@ -50,6 +51,7 @@ class AppServiceProvider extends ServiceProvider
 
             AssessmentStageFeedback::ensureTableAndMigrateLegacyFeedback();
             CriteriaCategory::ensurePassingScoreColumn();
+            AssessmentCriterion::ensureCriterionCategoryColumn();
         } catch (\Throwable $e) {
             // Abaikan jika database belum siap / koneksi offline
         }

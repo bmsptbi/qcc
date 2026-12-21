@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 #[Fillable([
     'criteria_category_id',
     'code',
     'title',
+    'criterion_category',
     'guidelines',
     'min_score',
     'max_score',
@@ -34,6 +37,15 @@ class AssessmentCriterion extends Model
             'display_order' => 'integer',
             'is_active' => 'boolean',
         ];
+    }
+
+    public static function ensureCriterionCategoryColumn(): void
+    {
+        if (Schema::hasTable('assessment_criteria') && ! Schema::hasColumn('assessment_criteria', 'criterion_category')) {
+            Schema::table('assessment_criteria', function (Blueprint $table) {
+                $table->string('criterion_category', 150)->nullable()->after('title');
+            });
+        }
     }
 
     public function category(): BelongsTo

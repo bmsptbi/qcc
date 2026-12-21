@@ -222,6 +222,11 @@
                                     <h4 class="text-sm font-bold {{ $crit->is_active ? 'text-slate-900' : 'text-slate-500 line-through' }}">
                                         {{ $crit->title }}
                                     </h4>
+                                    @if($crit->criterion_category)
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200/70" title="Kategori Kriteria">
+                                            {{ $crit->criterion_category }}
+                                        </span>
+                                    @endif
                                     @if(! $crit->is_active)
                                         <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/70" title="Kriteria dinonaktifkan (tidak muncul di form penilaian & tidak masuk perhitungan)">
                                             Nonaktif (0.0%)
@@ -267,6 +272,7 @@
                                     data-category-id="{{ $category->id }}"
                                     data-code="{{ $crit->code }}"
                                     data-title="{{ $crit->title }}"
+                                    data-criterion-category="{{ $crit->criterion_category ?? '' }}"
                                     data-weight="{{ $crit->weight !== null ? $crit->weight : '' }}"
                                     data-guidelines="{{ $crit->guidelines ?? '' }}"
                                     data-is-active="{{ $crit->is_active ? '1' : '0' }}"
@@ -484,6 +490,12 @@
             </div>
 
             <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kategori Kriteria <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                <input type="text" name="criterion_category" maxlength="150" placeholder="Contoh: Plan / Do / Check / Action / Metodologi"
+                    class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:border-blue-500">
+            </div>
+
+            <div>
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Panduan Rubrik Penilaian</label>
                 <textarea name="guidelines" rows="3" placeholder="Tuliskan indikator bagaimana juri memberikan nilai..."
                     class="w-full p-3 rounded-2xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500"></textarea>
@@ -605,6 +617,12 @@
             <div>
                 <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Judul Kriteria</label>
                 <input type="text" id="edit_crit_title" name="title" required class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm">
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Kategori Kriteria <span class="text-slate-400 font-normal">(Opsional)</span></label>
+                <input type="text" id="edit_crit_criterion_category" name="criterion_category" maxlength="150" placeholder="Contoh: Plan / Do / Check / Action / Metodologi"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:border-blue-500">
             </div>
 
             <div>
@@ -767,13 +785,14 @@
         document.getElementById('editCategoryModal').classList.add('hidden');
     }
 
-    function openEditCriterionModal(btnOrId, categoryId, code, title, weight, guidelines, isActive) {
+    function openEditCriterionModal(btnOrId, categoryId, code, title, weight, guidelines, isActive, criterionCategory) {
         let id = btnOrId;
         if (typeof btnOrId === 'object' && btnOrId !== null && btnOrId.dataset) {
             id = btnOrId.dataset.id;
             categoryId = btnOrId.dataset.categoryId;
             code = btnOrId.dataset.code;
             title = btnOrId.dataset.title;
+            criterionCategory = btnOrId.dataset.criterionCategory;
             weight = btnOrId.dataset.weight;
             guidelines = btnOrId.dataset.guidelines;
             isActive = btnOrId.dataset.isActive;
@@ -781,6 +800,7 @@
 
         document.getElementById('edit_crit_code').value = code || '';
         document.getElementById('edit_crit_title').value = title || '';
+        document.getElementById('edit_crit_criterion_category').value = criterionCategory || '';
         document.getElementById('edit_crit_weight').value = (weight !== null && weight !== 'null' && weight !== undefined && weight !== '') ? weight : '';
         document.getElementById('edit_crit_guidelines').value = guidelines || '';
         document.getElementById('edit_crit_is_active').value = (isActive === '0' || isActive === 0 || isActive === false) ? '0' : '1';

@@ -279,6 +279,11 @@
                                                 <h3 class="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
                                                     {{ $criterion->title }}
                                                 </h3>
+                                                @if($criterion->criterion_category)
+                                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200/70 flex-shrink-0">
+                                                        {{ $criterion->criterion_category }}
+                                                    </span>
+                                                @endif
                                                 <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 flex-shrink-0" title="Bobot butir di tahap ini">
                                                     Bobot: {{ number_format($criterion->effective_weight, 1) }}%
                                                 </span>

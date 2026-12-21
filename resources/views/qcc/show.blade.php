@@ -611,6 +611,11 @@
                                                         </span>
                                                     @endif
                                                     <span class="line-clamp-2 print:line-clamp-none" title="{{ $crit->title }}">{{ $crit->title }}</span>
+                                                    @if($crit->criterion_category)
+                                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-50 text-sky-700 border border-sky-200/70 flex-shrink-0">
+                                                            {{ $crit->criterion_category }}
+                                                        </span>
+                                                    @endif
                                                 </div>
                                             </td>
                                             @foreach($stageJudges as $judge)

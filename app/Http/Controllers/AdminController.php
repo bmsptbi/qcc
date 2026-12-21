@@ -1513,7 +1513,7 @@ class AdminController extends Controller
                         return false;
                     }
                     if ($filterSearch !== '') {
-                        $haystack = strtolower(($crit->code ?? '').' '.($crit->title ?? '').' '.($crit->guidelines ?? ''));
+                        $haystack = strtolower(($crit->code ?? '').' '.($crit->title ?? '').' '.($crit->criterion_category ?? '').' '.($crit->guidelines ?? ''));
 
                         return str_contains($haystack, strtolower($filterSearch));
                     }
@@ -1587,6 +1587,7 @@ class AdminController extends Controller
             'criteria_category_id' => ['required', 'exists:criteria_categories,id'],
             'code' => ['nullable', 'string', 'max:50'],
             'title' => ['required', 'string', 'max:255'],
+            'criterion_category' => ['nullable', 'string', 'max:150'],
             'guidelines' => ['nullable', 'string'],
             'weight' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'min_score' => ['nullable', 'numeric', 'min:0'],
@@ -1594,6 +1595,10 @@ class AdminController extends Controller
             'display_order' => ['nullable', 'integer'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $validated['criterion_category'] = isset($validated['criterion_category']) && trim($validated['criterion_category']) !== ''
+            ? trim($validated['criterion_category'])
+            : null;
 
         $category = CriteriaCategory::findOrFail($validated['criteria_category_id']);
 
@@ -1693,6 +1698,7 @@ class AdminController extends Controller
                             'criteria_category_id' => $newCat->id,
                             'code' => $srcCrit->code,
                             'title' => $srcCrit->title,
+                            'criterion_category' => $srcCrit->criterion_category,
                             'guidelines' => $srcCrit->guidelines,
                             'min_score' => $srcCrit->min_score,
                             'max_score' => $srcCrit->max_score,
@@ -1751,10 +1757,15 @@ class AdminController extends Controller
             'criteria_category_id' => ['required', 'exists:criteria_categories,id'],
             'code' => ['nullable', 'string', 'max:50'],
             'title' => ['required', 'string', 'max:255'],
+            'criterion_category' => ['nullable', 'string', 'max:150'],
             'guidelines' => ['nullable', 'string'],
             'weight' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $validated['criterion_category'] = isset($validated['criterion_category']) && trim($validated['criterion_category']) !== ''
+            ? trim($validated['criterion_category'])
+            : null;
 
         if (empty($validated['code'])) {
             $validated['code'] = $criterion->code;
