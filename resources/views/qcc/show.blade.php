@@ -2493,6 +2493,16 @@
         }).join('');
     }
 
+    @php
+        $spiderCircleMeta = [
+            'code' => $circle->circle_code,
+            'name' => $circle->circle_name,
+            'department' => $circle->department->name ?? '-',
+            'theme' => $circle->theme_title,
+        ];
+    @endphp
+    const spiderCircleMeta = @json($spiderCircleMeta);
+
     function exportSpiderChartPdf() {
         const payload = currentSpiderStageId ? stageSpiderPayloads[currentSpiderStageId] : null;
         const iframe = document.getElementById('spider_pdf_print_frame');
@@ -2520,59 +2530,57 @@
             ? `<span class="badge score">Nilai Tertimbang: ${Number(payload.stage_avg).toFixed(2)} / 100</span>`
             : '';
 
-        const html = `<!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8">
-<title>Spider Chart - {{ $circle->circle_name }} - ${escapeSpiderHtml(payload.stage_name)}</title>
-<style>
-    @page { size: A4 portrait; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body { font-family: "Plus Jakarta Sans", Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; }
-    .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
-    .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-    .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-    .badge.stage { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
-    .badge.score { background: #fef08a; color: #0f172a; border-color: #facc15; }
-    h1 { font-size: 18px; margin: 2px 0; font-weight: 800; }
-    .theme { font-size: 11px; color: #475569; margin: 2px 0 0; }
-    .chart-wrap { text-align: center; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 14px; background: #f8fafc; }
-    .chart-wrap img { max-width: 100%; max-height: 360px; height: auto; }
-    .section-title { font-size: 13px; font-weight: 800; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; }
-    .fb-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 8px; page-break-inside: avoid; }
-    .fb-judge { font-size: 11px; font-weight: 800; color: #1e293b; margin-bottom: 6px; }
-    .fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .fb-box { border-radius: 8px; padding: 8px; border: 1px solid #e2e8f0; }
-    .fb-box.strength { background: #ecfdf5; border-color: #a7f3d0; }
-    .fb-box.improve { background: #fffbeb; border-color: #fde68a; }
-    .fb-label { font-size: 9px; font-weight: 800; text-transform: uppercase; margin-bottom: 4px; color: #334155; }
-    .fb-text { font-size: 11px; line-height: 1.45; white-space: pre-line; color: #1e293b; }
-    .empty-note { font-size: 11px; color: #64748b; font-style: italic; }
-</style>
-</head>
-<body>
-    <div class="header">
-        <div class="meta">
-            <span class="badge">{{ $circle->circle_code }}</span>
-            <span class="badge">{{ $circle->department->name ?? '-' }}</span>
-            <span class="badge stage">${escapeSpiderHtml(payload.stage_name)} (Bobot ${escapeSpiderHtml(payload.weight)})</span>
-            ${scoreBadgeHtml}
-        </div>
-        <h1>{{ $circle->circle_name }}</h1>
-        <p class="theme">"{{ $circle->theme_title }}"</p>
-    </div>
-    <div class="chart-wrap">
-        <img id="pdf_spider_img" src="${chartImgSrc}" alt="Spider Chart Kategori Kriteria">
-    </div>
-    <h2 class="section-title">Catatan &amp; Saran Evaluator</h2>
-    ${feedbackRowsHtml}
-</body>
-</html>`;
-
         const doc = iframe.contentWindow.document;
         doc.open();
-        doc.write(html);
+        doc.write('<' + '!DOCTYPE html><' + 'html lang="id"><' + 'head><meta charset="UTF-8"><' + '/head><' + 'body><' + '/body><' + '/html>');
         doc.close();
+
+        doc.title = `Spider Chart - ${spiderCircleMeta.name} - ${payload.stage_name}`;
+
+        const styleEl = doc.createElement('style');
+        styleEl.textContent = `
+            @page { size: A4 portrait; margin: 12mm; }
+            * { box-sizing: border-box; }
+            body { font-family: "Plus Jakarta Sans", Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; }
+            .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
+            .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+            .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+            .badge.stage { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
+            .badge.score { background: #fef08a; color: #0f172a; border-color: #facc15; }
+            h1 { font-size: 18px; margin: 2px 0; font-weight: 800; }
+            .theme { font-size: 11px; color: #475569; margin: 2px 0 0; }
+            .chart-wrap { text-align: center; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 14px; background: #f8fafc; }
+            .chart-wrap img { max-width: 100%; max-height: 360px; height: auto; }
+            .section-title { font-size: 13px; font-weight: 800; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; }
+            .fb-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; margin-bottom: 8px; page-break-inside: avoid; }
+            .fb-judge { font-size: 11px; font-weight: 800; color: #1e293b; margin-bottom: 6px; }
+            .fb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+            .fb-box { border-radius: 8px; padding: 8px; border: 1px solid #e2e8f0; }
+            .fb-box.strength { background: #ecfdf5; border-color: #a7f3d0; }
+            .fb-box.improve { background: #fffbeb; border-color: #fde68a; }
+            .fb-label { font-size: 9px; font-weight: 800; text-transform: uppercase; margin-bottom: 4px; color: #334155; }
+            .fb-text { font-size: 11px; line-height: 1.45; white-space: pre-line; color: #1e293b; }
+            .empty-note { font-size: 11px; color: #64748b; font-style: italic; }
+        `;
+        doc.head.appendChild(styleEl);
+
+        doc.body.innerHTML = `
+            <div class="header">
+                <div class="meta">
+                    <span class="badge">${escapeSpiderHtml(spiderCircleMeta.code)}</span>
+                    <span class="badge">${escapeSpiderHtml(spiderCircleMeta.department)}</span>
+                    <span class="badge stage">${escapeSpiderHtml(payload.stage_name)} (Bobot ${escapeSpiderHtml(payload.weight)})</span>
+                    ${scoreBadgeHtml}
+                </div>
+                <h1>${escapeSpiderHtml(spiderCircleMeta.name)}</h1>
+                <p class="theme">"${escapeSpiderHtml(spiderCircleMeta.theme)}"</p>
+            </div>
+            <div class="chart-wrap">
+                <img id="pdf_spider_img" src="${chartImgSrc}" alt="Spider Chart Kategori Kriteria">
+            </div>
+            <h2 class="section-title">Catatan &amp; Saran Evaluator</h2>
+            ${feedbackRowsHtml}
+        `;
 
         const triggerPrint = () => {
             iframe.contentWindow.focus();
