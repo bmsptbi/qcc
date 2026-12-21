@@ -421,6 +421,15 @@
                         <!-- Right: Chart Button, Toggle Detail Button & Nilai Tertimbang Tahap Tersebut -->
                         <div class="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
                             @if($hasJudges)
+                                <button type="button" onclick="openStageSpiderChartModal('{{ $stageId }}')"
+                                    class="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs border border-sky-200 transition inline-flex items-center gap-1.5 shadow-2xs print:hidden"
+                                    title="Lihat Spider Chart Rata-rata per Kategori Kriteria">
+                                    <svg class="w-3.5 h-3.5 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2l7 4v8l-7 4-7-4V6l7-4zM12 2v20M5 6l14 8M19 6L5 14"/>
+                                    </svg>
+                                    <span>Spider Chart</span>
+                                </button>
+
                                 <button type="button" onclick="openStageChartModal('{{ $stageId }}')"
                                     class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs border border-indigo-200 transition inline-flex items-center gap-1.5 shadow-2xs print:hidden"
                                     title="Lihat Grafik Line Linearitas Penilaian Dewan Juri">
@@ -1337,6 +1346,51 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Popup Spider Chart per Kategori Kriteria (Nilai Average) -->
+<div id="stageSpiderChartModal" onclick="if (event.target === this) closeStageSpiderChartModal()"
+    class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 hidden print:hidden">
+    <div class="bg-white rounded-3xl max-w-4xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[92vh] overflow-y-auto flex flex-col">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+            <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 text-[11px] font-extrabold uppercase tracking-wider">
+                        Spider Chart Kategori Kriteria
+                    </span>
+                    <span id="spider_modal_stage_badge" class="px-2.5 py-0.5 rounded-lg bg-blue-100 text-blue-800 text-xs font-bold"></span>
+                </div>
+                <h3 class="text-base sm:text-lg font-extrabold text-slate-900 mt-1">
+                    Profil Nilai Average per Kategori Kriteria — {{ $circle->circle_name }}
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Menampilkan rata-rata nilai (<span class="font-semibold">Average</span>) dari seluruh dewan juri yang dikelompokkan berdasarkan <span class="font-semibold">Kategori Kriteria</span>.
+                </p>
+            </div>
+            <button type="button" onclick="closeStageSpiderChartModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex-shrink-0" aria-label="Tutup Spider Chart">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+            </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div id="spider_modal_category_pills" class="flex flex-wrap items-center gap-2"></div>
+
+            <label class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none font-semibold text-slate-700 hover:bg-slate-100 transition">
+                <input type="checkbox" id="spider_scale_zoom_toggle" onchange="toggleSpiderChartScale()" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                <span>Zoom Rentang Nilai</span>
+            </label>
+        </div>
+
+        <p id="spider_modal_few_categories_hint" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 font-medium">
+            Catatan: Terdapat kurang dari 3 Kategori Kriteria pada tahap ini. Poligon spider tampil paling optimal jika memiliki 3 atau lebih kategori berbeda.
+        </p>
+
+        <div class="relative w-full h-[360px] sm:h-[430px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-3 sm:p-4">
+            <canvas id="stageSpiderChartCanvas"></canvas>
+        </div>
+    </div>
+</div>
 @endauth
 @endsection
 
@@ -2144,9 +2198,231 @@
         });
     }
 
+    @php
+        $stageSpiderPayloads = [];
+        foreach ($stagesMatrix as $sId => $sData) {
+            if (count($sData['judges']) === 0) {
+                continue;
+            }
+
+            $groupedCats = [];
+            foreach ($sData['criteria_rows'] as $row) {
+                $crit = $row['criterion'];
+                $catLabel = trim((string) ($crit->criterion_category ?? ''));
+                if ($catLabel === '') {
+                    $catLabel = $crit->title;
+                }
+                if (! isset($groupedCats[$catLabel])) {
+                    $groupedCats[$catLabel] = [
+                        'label' => $catLabel,
+                        'values' => [],
+                        'codes' => [],
+                    ];
+                }
+                if ($row['stats']['average'] !== null) {
+                    $groupedCats[$catLabel]['values'][] = (float) $row['stats']['average'];
+                }
+                if (! empty($crit->code)) {
+                    $groupedCats[$catLabel]['codes'][] = $crit->code;
+                }
+            }
+
+            $spiderItems = [];
+            foreach ($groupedCats as $grp) {
+                $vals = $grp['values'];
+                $avg = count($vals) > 0 ? round(array_sum($vals) / count($vals), 2) : null;
+                $spiderItems[] = [
+                    'label' => $grp['label'],
+                    'short_label' => \Illuminate\Support\Str::limit($grp['label'], 22),
+                    'average' => $avg,
+                    'count' => count($grp['codes']) > 0 ? count($grp['codes']) : count($vals),
+                    'codes' => implode(', ', $grp['codes']),
+                ];
+            }
+
+            $stageSpiderPayloads[(string) $sId] = [
+                'stage_name' => $sData['category']->name,
+                'weight' => number_format($sData['weight'], 0) . '%',
+                'items' => $spiderItems,
+            ];
+        }
+    @endphp
+    const stageSpiderPayloads = @json($stageSpiderPayloads);
+    let stageSpiderChartInstance = null;
+    let currentSpiderStageId = null;
+
+    function openStageSpiderChartModal(stageId) {
+        const modal = document.getElementById('stageSpiderChartModal');
+        const payload = stageSpiderPayloads[String(stageId)];
+        if (!modal || !payload) return;
+
+        currentSpiderStageId = String(stageId);
+        const badge = document.getElementById('spider_modal_stage_badge');
+        if (badge) {
+            badge.textContent = `${payload.stage_name} (Bobot ${payload.weight})`;
+        }
+
+        modal.classList.remove('hidden');
+        renderStageSpiderChart(payload);
+    }
+
+    function closeStageSpiderChartModal() {
+        const modal = document.getElementById('stageSpiderChartModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function toggleSpiderChartScale() {
+        if (currentSpiderStageId && stageSpiderPayloads[currentSpiderStageId]) {
+            renderStageSpiderChart(stageSpiderPayloads[currentSpiderStageId]);
+        }
+    }
+
+    function renderStageSpiderChart(payload) {
+        const canvas = document.getElementById('stageSpiderChartCanvas');
+        const pillsWrap = document.getElementById('spider_modal_category_pills');
+        const hintEl = document.getElementById('spider_modal_few_categories_hint');
+        const zoomCheckbox = document.getElementById('spider_scale_zoom_toggle');
+        if (!canvas || typeof Chart === 'undefined') return;
+
+        const items = payload.items || [];
+        if (hintEl) {
+            hintEl.classList.toggle('hidden', items.length >= 3 || items.length === 0);
+        }
+
+        if (pillsWrap) {
+            pillsWrap.innerHTML = '';
+            items.forEach(item => {
+                const pill = document.createElement('span');
+                pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-sky-50 border border-sky-200 text-[11px] font-bold text-slate-800';
+                const valTxt = item.average !== null ? item.average.toFixed(2) : '-';
+                const countTxt = item.count > 1 ? ` · ${item.count} item` : '';
+                pill.title = item.codes ? `${item.label} (${item.codes})` : item.label;
+                pill.textContent = `${item.label}: ${valTxt}${countTxt}`;
+                pillsWrap.appendChild(pill);
+            });
+        }
+
+        const labels = items.map(i => i.short_label);
+        const dataValues = items.map(i => i.average);
+        const numericVals = dataValues.filter(v => v !== null);
+
+        const useZoom = zoomCheckbox ? zoomCheckbox.checked : false;
+        let rMin = 0;
+        let rMax = 100;
+        if (useZoom && numericVals.length > 0) {
+            const minVal = Math.min(...numericVals);
+            const maxVal = Math.max(...numericVals);
+            rMin = Math.max(0, Math.floor((minVal - 10) / 5) * 5);
+            rMax = Math.min(100, Math.ceil((maxVal + 5) / 5) * 5);
+            if (rMax - rMin < 10) {
+                rMin = Math.max(0, rMax - 10);
+            }
+        }
+
+        if (stageSpiderChartInstance) {
+            stageSpiderChartInstance.destroy();
+        }
+
+        stageSpiderChartInstance = new Chart(canvas.getContext('2d'), {
+            type: 'radar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Rata-rata Kategori Kriteria (Average)',
+                    data: dataValues,
+                    borderColor: '#0284c7',
+                    backgroundColor: 'rgba(2, 132, 199, 0.22)',
+                    borderWidth: 2.5,
+                    pointRadius: 4,
+                    pointHoverRadius: 6,
+                    pointBackgroundColor: '#ffffff',
+                    pointBorderColor: '#0284c7',
+                    pointBorderWidth: 2,
+                }],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            usePointStyle: true,
+                            padding: 14,
+                            font: {
+                                family: '"Plus Jakarta Sans", Inter, sans-serif',
+                                size: 11,
+                                weight: '700',
+                            },
+                        },
+                    },
+                    tooltip: {
+                        backgroundColor: '#0f172a',
+                        padding: 10,
+                        cornerRadius: 10,
+                        titleFont: {
+                            family: '"Plus Jakarta Sans", Inter, sans-serif',
+                            size: 12,
+                            weight: '700',
+                        },
+                        bodyFont: {
+                            family: '"Plus Jakarta Sans", Inter, sans-serif',
+                            size: 11,
+                        },
+                        callbacks: {
+                            title: function(ctxItems) {
+                                if (!ctxItems.length) return '';
+                                const idx = ctxItems[0].dataIndex;
+                                return items[idx]?.label || ctxItems[0].label;
+                            },
+                            label: function(ctx) {
+                                const val = ctx.parsed.r;
+                                const item = items[ctx.dataIndex];
+                                const valStr = val !== null && val !== undefined ? Number(val).toFixed(2) : '-';
+                                const extra = item?.codes ? ` (${item.codes})` : '';
+                                return ` Average: ${valStr}${extra}`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    r: {
+                        min: rMin,
+                        max: rMax,
+                        ticks: {
+                            stepSize: useZoom ? undefined : 20,
+                            backdropColor: 'transparent',
+                            font: {
+                                family: '"Plus Jakarta Sans", Inter, sans-serif',
+                                size: 10,
+                                weight: '600',
+                            },
+                            color: '#64748b',
+                        },
+                        grid: {
+                            color: '#cbd5e1',
+                        },
+                        angleLines: {
+                            color: '#cbd5e1',
+                        },
+                        pointLabels: {
+                            font: {
+                                family: '"Plus Jakarta Sans", Inter, sans-serif',
+                                size: 11,
+                                weight: '700',
+                            },
+                            color: '#1e293b',
+                        },
+                    },
+                },
+            },
+        });
+    }
+
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeStageChartModal();
+            closeStageSpiderChartModal();
         }
     });
     @endauth
