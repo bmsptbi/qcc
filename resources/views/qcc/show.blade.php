@@ -1351,7 +1351,7 @@
 <!-- Modal Popup Spider Chart per Kategori Kriteria (Nilai Average) -->
 <div id="stageSpiderChartModal" onclick="if (event.target === this) closeStageSpiderChartModal()"
     class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 hidden print:hidden">
-    <div class="bg-white rounded-3xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[94vh] overflow-y-auto flex flex-col">
+    <div class="bg-white rounded-3xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[94vh] overflow-y-auto">
         <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
@@ -1409,12 +1409,12 @@
             Catatan: Terdapat kurang dari 3 Kategori Kriteria pada tahap ini. Poligon spider tampil paling optimal jika memiliki 3 atau lebih kategori berbeda.
         </p>
 
-        <div class="relative w-full h-[460px] sm:h-[580px] bg-slate-50/60 rounded-2xl border border-slate-200/80 p-2 sm:p-3">
+        <div class="relative w-full h-[460px] sm:h-[560px] min-h-[460px] sm:min-h-[560px] flex-shrink-0 bg-slate-50/60 rounded-2xl border border-slate-200/80 p-2 sm:p-3">
             <canvas id="stageSpiderChartCanvas"></canvas>
         </div>
 
         <!-- Catatan & Saran Evaluator di dalam Popup Spider Chart -->
-        <div id="spider_modal_feedback_section" class="rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4 space-y-3">
+        <div id="spider_modal_feedback_section" class="rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4 space-y-3 flex-shrink-0">
             <div class="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-2">
                 <h4 class="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-2">
                     <svg class="w-4 h-4 text-indigo-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
