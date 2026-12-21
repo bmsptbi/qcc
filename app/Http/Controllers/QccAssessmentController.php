@@ -1230,7 +1230,7 @@ class QccAssessmentController extends Controller
 
             foreach ($rawMatrix['stages'] as $catId => $stageData) {
                 if ($stageData['has_scores'] && $stageData['stage_stats']['average'] !== null) {
-                    $scoresByYear[$cYear][$catId][$cohortCircle->id] = (float) $stageData['stage_stats']['average'];
+                    $scoresByYear[$cYear][$catId][$cohortCircle->id] = (float) ($stageData['cumulative_weighted_score'] ?? $stageData['stage_contribution']);
                 }
             }
         }
@@ -1259,7 +1259,7 @@ class QccAssessmentController extends Controller
             $rawMatrix = $this->buildAssessmentMatrix($cohortCircle, $categories, $maxDeviationThreshold, false, []);
             foreach ($rawMatrix['stages'] as $catId => $stageData) {
                 if ($stageData['has_scores'] && $stageData['stage_stats']['average'] !== null) {
-                    $cohortScores[$catId][$cohortCircle->id] = (float) $stageData['stage_stats']['average'];
+                    $cohortScores[$catId][$cohortCircle->id] = (float) ($stageData['cumulative_weighted_score'] ?? $stageData['stage_contribution']);
                 }
             }
         }
@@ -1517,6 +1517,7 @@ class QccAssessmentController extends Controller
                 $stageContribution = ($finalStats['average'] * $catWeight) / 100;
                 $overallWeightedSum += $stageContribution;
             }
+            $cumulativeWeightedScore = round($overallWeightedSum, 4);
 
             // 5. Hitung baris skor setiap butir kriteria khusus dewan juri di tahap ini
             $criteriaRows = [];
@@ -1579,15 +1580,15 @@ class QccAssessmentController extends Controller
             } elseif ($passingType === 'top_n' && $passingTopN !== null) {
                 $scoresMap = $stageCohortScores[$cat->id] ?? [];
                 if ($circle->id) {
-                    $scoresMap[$circle->id] = (float) $finalStats['average'];
+                    $scoresMap[$circle->id] = $cumulativeWeightedScore;
                 } else {
-                    $scoresMap['current'] = (float) $finalStats['average'];
+                    $scoresMap['current'] = $cumulativeWeightedScore;
                 }
 
-                $currentAvg = round((float) $finalStats['average'], 2);
+                $currentTotal = round((float) $cumulativeWeightedScore, 4);
                 $strictlyHigherCount = 0;
                 foreach ($scoresMap as $otherScore) {
-                    if (round((float) $otherScore, 2) > $currentAvg) {
+                    if (round((float) $otherScore, 4) > $currentTotal) {
                         $strictlyHigherCount++;
                     }
                 }
@@ -1622,6 +1623,7 @@ class QccAssessmentController extends Controller
                 'is_adjusted' => $isAdjusted,
                 'max_deviation_threshold' => $maxDeviationThreshold,
                 'stage_contribution' => round($stageContribution, 4),
+                'cumulative_weighted_score' => $cumulativeWeightedScore,
                 'criteria_rows' => $criteriaRows,
                 'has_scores' => $hasStageScores,
                 'passing_type' => $passingType,
@@ -1643,11 +1645,12 @@ class QccAssessmentController extends Controller
                 $previousLockReason = "Tahap {$cat->name} belum dinilai.";
             } elseif (! $isStagePassed) {
                 $previousStagePassed = false;
-                $avgFormatted = number_format((float) $finalStats['average'], 2);
                 if ($passingType === 'top_n' && $passingTopN !== null) {
+                    $totalFormatted = number_format((float) $cumulativeWeightedScore, 2);
                     $rankText = $stageRank !== null ? "#{$stageRank} dari {$stageCohortTotal}, " : '';
-                    $previousLockReason = "Peringkat tahap {$cat->name} ({$rankText}nilai {$avgFormatted}) belum masuk {$passingTopN} nilai tertinggi (Top {$passingTopN}).";
+                    $previousLockReason = "Peringkat total nilai tertimbang s/d {$cat->name} ({$rankText}total {$totalFormatted}) belum masuk {$passingTopN} tertinggi (Top {$passingTopN}).";
                 } else {
+                    $avgFormatted = number_format((float) $finalStats['average'], 2);
                     $minFormatted = number_format((float) $minPassingScore, 2);
                     $previousLockReason = "Nilai tahap {$cat->name} ({$avgFormatted}) belum memenuhi batas minimal lolos ({$minFormatted}).";
                 }

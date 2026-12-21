@@ -229,7 +229,7 @@
                     </div>
                     <p class="text-[11px] text-slate-500 leading-relaxed">
                         <strong>Batas Nilai Min.:</strong> kosongkan atau isi <strong>0</strong> jika tahap cukup dinilai tanpa syarat skor minimum.
-                        <strong class="ml-1">Nilai Tertinggi (Top N):</strong> misal isi <strong>3</strong> agar 3 circle dengan nilai tertinggi pada tahap tersebut yang lolos ke tahap berikutnya (circle dengan nilai sama di peringkat batas tetap ikut lolos).
+                        <strong class="ml-1">Nilai Tertinggi (Top N):</strong> misal isi <strong>3</strong> agar 3 circle dengan <strong>total nilai tertimbang kumulatif</strong> tertinggi s/d tahap tersebut yang lolos ke tahap berikutnya (circle dengan nilai total sama di peringkat batas tetap ikut lolos).
                     </p>
                 @else
                     <div class="p-4 rounded-xl bg-white border border-dashed border-slate-200 text-xs text-slate-500 text-center">

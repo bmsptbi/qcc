@@ -136,7 +136,7 @@
                                                     $stHasRule = $st['has_passing_rule'] ?? ($st['min_passing_score'] !== null);
                                                     $stRuleTitle = '';
                                                     if (($st['passing_type'] ?? 'score') === 'top_n' && ! empty($st['passing_top_n'])) {
-                                                        $rankInfo = isset($st['stage_rank'], $st['stage_cohort_total']) ? "Peringkat #{$st['stage_rank']} dari {$st['stage_cohort_total']}" : '';
+                                                        $rankInfo = isset($st['stage_rank'], $st['stage_cohort_total']) ? "Peringkat Total Tertimbang #{$st['stage_rank']} dari {$st['stage_cohort_total']}" : '';
                                                         $stRuleTitle = $st['passing_status'] === 'failed'
                                                             ? trim("Di luar Top {$st['passing_top_n']} ({$rankInfo})")
                                                             : trim("Lolos Top {$st['passing_top_n']} ({$rankInfo})");
