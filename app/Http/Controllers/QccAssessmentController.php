@@ -1841,11 +1841,14 @@ class QccAssessmentController extends Controller
         ]);
 
         $password = $request->input('password');
+        $sessionKey = $request->input('scope') === 'leaderboard_circles'
+            ? 'admin_unlocked_leaderboard_circles'
+            : 'admin_unlocked_judges';
 
         // Jika user sedang login dan merupakan admin
         if (Auth::check() && Auth::user()->isAdmin()) {
             if (Hash::check($password, Auth::user()->password)) {
-                session(['admin_unlocked_judges' => true]);
+                session([$sessionKey => true]);
 
                 return response()->json([
                     'success' => true,
@@ -1863,7 +1866,7 @@ class QccAssessmentController extends Controller
         $adminUsers = User::role('admin')->get();
         foreach ($adminUsers as $admin) {
             if (Hash::check($password, $admin->password)) {
-                session(['admin_unlocked_judges' => true]);
+                session([$sessionKey => true]);
 
                 return response()->json([
                     'success' => true,
@@ -1879,11 +1882,14 @@ class QccAssessmentController extends Controller
     }
 
     /**
-     * Re-hide judge names and remove unlock from session
+     * Re-hide judge names or leaderboard circle identities and remove unlock from session
      */
     public function hideJudgeNames(Request $request): JsonResponse
     {
-        session()->forget('admin_unlocked_judges');
+        $sessionKey = $request->input('scope') === 'leaderboard_circles'
+            ? 'admin_unlocked_leaderboard_circles'
+            : 'admin_unlocked_judges';
+        session()->forget($sessionKey);
 
         return response()->json([
             'success' => true,

@@ -3,6 +3,9 @@
 @section('title', 'Leaderboard & Hasil Konvensi QCC')
 
 @section('content')
+@php
+    $isCircleRevealed = (bool) session('admin_unlocked_leaderboard_circles', false);
+@endphp
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
 
     <!-- Header Banner -->
@@ -23,13 +26,30 @@
 
     <!-- Live Standings Table / Card List -->
     <div class="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden mb-12">
-        <div class="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between">
+        <div class="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <h2 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
                 Peringkat & Kategori Penghargaan
             </h2>
-            <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-                {{ $circles->count() }} Circle Tercatat
-            </span>
+            <div class="flex items-center gap-2">
+                @if(Auth::check() && Auth::user()->isAdmin())
+                    <button type="button" onclick="handleToggleLeaderboardCircles()" id="btn_toggle_lb_circles"
+                        class="px-3 py-1.5 rounded-xl {{ $isCircleRevealed ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border-amber-300' : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200' }} border font-bold text-xs transition inline-flex items-center gap-1.5 shadow-2xs"
+                        title="{{ $isCircleRevealed ? 'Sembunyikan Nama & Detail Circle' : 'Tampilkan Nama & Detail Circle (Verifikasi Password Admin)' }}">
+                        <svg class="w-3.5 h-3.5 {{ $isCircleRevealed ? 'text-amber-700' : 'text-slate-600' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            @if($isCircleRevealed)
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            @else
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                            @endif
+                        </svg>
+                        <span>{{ $isCircleRevealed ? 'Sembunyikan Nama Circle' : 'Tampilkan Nama Circle' }}</span>
+                    </button>
+                @endif
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+                    {{ $circles->count() }} Circle Tercatat
+                </span>
+            </div>
         </div>
 
         <div class="divide-y divide-slate-100">
@@ -47,39 +67,50 @@
                             #{{ $rank }}
                         </div>
 
-                        <!-- Circle Detail -->
+                        <!-- Circle Detail (Disembunyikan secara default sampai dibuka admin) -->
                         <div class="min-w-0">
-                            <div class="flex flex-wrap items-center gap-2 mb-1">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800">
-                                    {{ $circle->circle_code }}
-                                </span>
-                                <span class="text-xs font-medium text-slate-500">
-                                    {{ $circle->department->name ?? '-' }}
-                                </span>
-                                @if($circle->status === 'evaluated')
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                        Evaluated
+                            @if($isCircleRevealed)
+                                <div class="flex flex-wrap items-center gap-2 mb-1">
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-blue-100 text-blue-800">
+                                        {{ $circle->circle_code }}
                                     </span>
-                                @elseif($circle->status === 'evaluating')
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
-                                        Evaluating
+                                    <span class="text-xs font-medium text-slate-500">
+                                        {{ $circle->department->name ?? '-' }}
                                     </span>
-                                @elseif($circle->status === 'verified')
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-200">
-                                        Verified
-                                    </span>
-                                @endif
-                            </div>
+                                    @if($circle->status === 'evaluated')
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                            Evaluated
+                                        </span>
+                                    @elseif($circle->status === 'evaluating')
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-100 text-blue-800 border border-blue-200">
+                                            Evaluating
+                                        </span>
+                                    @elseif($circle->status === 'verified')
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-sky-100 text-sky-800 border border-sky-200">
+                                            Verified
+                                        </span>
+                                    @endif
+                                </div>
 
-                            <h3 class="text-base sm:text-lg font-bold text-slate-900">
-                                <a href="{{ route('qcc.circles.show', $circle) }}" class="hover:text-blue-600 transition">
-                                    {{ $circle->circle_name }}
-                                </a>
-                            </h3>
+                                <h3 class="text-base sm:text-lg font-bold text-slate-900">
+                                    <a href="{{ route('qcc.circles.show', $circle) }}" class="hover:text-blue-600 transition">
+                                        {{ $circle->circle_name }}
+                                    </a>
+                                </h3>
 
-                            <p class="text-xs text-slate-600 line-clamp-1 max-w-xl mt-0.5">
-                                "{{ $circle->theme_title }}"
-                            </p>
+                                <p class="text-xs text-slate-600 line-clamp-1 max-w-xl mt-0.5">
+                                    "{{ $circle->theme_title }}"
+                                </p>
+                            @else
+                                <div class="flex items-center gap-2 mb-1">
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                                        🔒 Identitas Disembunyikan
+                                    </span>
+                                </div>
+                                <h3 class="text-base sm:text-lg font-bold text-slate-700">
+                                    Peserta Peringkat #{{ $rank }}
+                                </h3>
+                            @endif
                         </div>
                     </div>
 
@@ -170,12 +201,14 @@
                             </span>
                         @endif
 
-                        <!-- Detail Action Button -->
-                        <a href="{{ route('qcc.circles.show', $circle) }}" class="p-2 text-slate-400 hover:text-blue-600 transition shrink-0">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                            </svg>
-                        </a>
+                        <!-- Detail Action Button (Hanya tampil jika identitas circle dibuka) -->
+                        @if($isCircleRevealed)
+                            <a href="{{ route('qcc.circles.show', $circle) }}" class="p-2 text-slate-400 hover:text-blue-600 transition shrink-0" title="Lihat Detail Circle">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                                </svg>
+                            </a>
+                        @endif
                     </div>
 
                 </div>
@@ -188,4 +221,144 @@
     </div>
 
 </div>
+
+@if(Auth::check() && Auth::user()->isAdmin())
+<!-- Modal Verifikasi Password Admin untuk Menampilkan Nama Circle di Leaderboard -->
+<div id="leaderboardAdminAuthModal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div class="flex items-start justify-between border-b border-slate-100 pb-3">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900 leading-tight">Verifikasi Administrator</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Masukkan password Administrator untuk menampilkan nama &amp; detail circle.</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeLeaderboardAdminAuthModal()" class="text-slate-400 hover:text-slate-600 font-bold text-xl leading-none">&times;</button>
+        </div>
+
+        <form onsubmit="submitLeaderboardCircleUnlock(event)" class="space-y-4">
+            <div>
+                <label for="lb_admin_verify_password" class="block text-xs font-bold text-slate-700 uppercase mb-1.5">
+                    Password Administrator:
+                </label>
+                <input type="password" id="lb_admin_verify_password" required autocomplete="current-password"
+                    placeholder="Masukkan password akun Admin..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500">
+                <p id="lb_admin_verify_error" class="text-xs text-rose-600 font-bold mt-1.5 hidden"></p>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeLeaderboardAdminAuthModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition">
+                    Batal
+                </button>
+                <button type="submit" id="lb_admin_verify_submit_btn" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition inline-flex items-center gap-1.5">
+                    <span id="lb_admin_verify_btn_text">Buka Nama Circle</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
 @endsection
+
+@if(Auth::check() && Auth::user()->isAdmin())
+@push('scripts')
+<script>
+    const isLeaderboardCircleRevealed = @json($isCircleRevealed);
+
+    async function handleToggleLeaderboardCircles() {
+        if (isLeaderboardCircleRevealed) {
+            await fetch('{{ route('qcc.circles.hide-judges') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({ scope: 'leaderboard_circles' }),
+            });
+            window.location.reload();
+            return;
+        }
+        openLeaderboardAdminAuthModal();
+    }
+
+    function openLeaderboardAdminAuthModal() {
+        const modal = document.getElementById('leaderboardAdminAuthModal');
+        const pwdInput = document.getElementById('lb_admin_verify_password');
+        const errBox = document.getElementById('lb_admin_verify_error');
+        if (pwdInput) pwdInput.value = '';
+        if (errBox) {
+            errBox.innerText = '';
+            errBox.classList.add('hidden');
+        }
+        if (modal) modal.classList.remove('hidden');
+        if (pwdInput) setTimeout(() => pwdInput.focus(), 100);
+    }
+
+    function closeLeaderboardAdminAuthModal() {
+        const modal = document.getElementById('leaderboardAdminAuthModal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    async function submitLeaderboardCircleUnlock(e) {
+        e.preventDefault();
+        const pwdInput = document.getElementById('lb_admin_verify_password');
+        const errBox = document.getElementById('lb_admin_verify_error');
+        const btnSubmit = document.getElementById('lb_admin_verify_submit_btn');
+        const btnText = document.getElementById('lb_admin_verify_btn_text');
+
+        if (!pwdInput || !pwdInput.value.trim()) {
+            if (errBox) {
+                errBox.innerText = 'Password wajib diisi.';
+                errBox.classList.remove('hidden');
+            }
+            return;
+        }
+
+        if (btnSubmit) btnSubmit.disabled = true;
+        if (btnText) btnText.innerText = 'Memverifikasi...';
+        if (errBox) errBox.classList.add('hidden');
+
+        try {
+            const response = await fetch('{{ route('qcc.circles.verify-admin-password') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json',
+                },
+                body: JSON.stringify({
+                    password: pwdInput.value,
+                    scope: 'leaderboard_circles',
+                }),
+            });
+            const data = await response.json();
+
+            if (response.ok && data.success) {
+                window.location.reload();
+            } else {
+                if (errBox) {
+                    errBox.innerText = data.message || 'Password Administrator tidak cocok.';
+                    errBox.classList.remove('hidden');
+                }
+                pwdInput.select();
+            }
+        } catch (err) {
+            if (errBox) {
+                errBox.innerText = 'Terjadi kesalahan sistem saat verifikasi. Silakan coba lagi.';
+                errBox.classList.remove('hidden');
+            }
+        } finally {
+            if (btnSubmit) btnSubmit.disabled = false;
+            if (btnText) btnText.innerText = 'Buka Nama Circle';
+        }
+    }
+</script>
+@endpush
+@endif
