@@ -282,7 +282,7 @@
                                     </svg>
                                 </button>
 
-                                <form method="POST" action="{{ route('admin.criteria.destroy', $crit) }}" onsubmit="return confirm('Hapus kriteria {{ $crit->code }} - {{ $crit->title }}?')">
+                                <form method="POST" action="{{ route('admin.criteria.destroy', $crit) }}" onsubmit="if (!confirm('Hapus kriteria {{ $crit->code }} - {{ $crit->title }}?')) return false; sessionStorage.setItem('criteria_scroll_y', window.scrollY)">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="p-1.5 text-slate-300 hover:text-rose-600 transition" title="Hapus Kriteria">
@@ -449,7 +449,7 @@
             <button type="button" onclick="closeCreateCriterionModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
         </div>
 
-        <form id="createCriterionForm" method="POST" action="{{ route('admin.criteria.store') }}" class="space-y-3.5">
+        <form id="createCriterionForm" method="POST" action="{{ route('admin.criteria.store') }}" onsubmit="sessionStorage.setItem('criteria_scroll_y', window.scrollY)" class="space-y-3.5">
             @csrf
 
             <div>
@@ -534,7 +534,7 @@
             <button type="button" onclick="closeEditCategoryModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
         </div>
 
-        <form id="editCategoryForm" method="POST" action="" class="space-y-3.5">
+        <form id="editCategoryForm" method="POST" action="" onsubmit="sessionStorage.setItem('criteria_scroll_y', window.scrollY)" class="space-y-3.5">
             @csrf
             @method('PUT')
 
@@ -587,7 +587,7 @@
             <button type="button" onclick="closeEditCriterionModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">&times;</button>
         </div>
 
-        <form id="editCriterionForm" method="POST" action="" class="space-y-3.5">
+        <form id="editCriterionForm" method="POST" action="" onsubmit="sessionStorage.setItem('criteria_scroll_y', window.scrollY)" class="space-y-3.5">
             @csrf
             @method('PUT')
 
@@ -838,8 +838,11 @@
     document.addEventListener('DOMContentLoaded', function() {
         const savedScrollY = sessionStorage.getItem('criteria_scroll_y');
         if (savedScrollY !== null) {
-            window.scrollTo(0, parseInt(savedScrollY, 10) || 0);
+            const targetY = parseInt(savedScrollY, 10) || 0;
             sessionStorage.removeItem('criteria_scroll_y');
+            requestAnimationFrame(() => {
+                window.scrollTo({ top: targetY, behavior: 'auto' });
+            });
         }
     });
 

@@ -1636,7 +1636,7 @@ class AdminController extends Controller
 
         app(QccAssessmentController::class)->recalculateForYear((int) ($category->year ?? 2026));
 
-        return redirect()->route('admin.criteria.index', ['year' => $category->year])
+        return back()
             ->with('success', "Butir kriteria [{$validated['code']}] {$validated['title']} berhasil ditambahkan!");
     }
 
@@ -1731,7 +1731,7 @@ class AdminController extends Controller
 
         $category->update($validated);
 
-        return redirect()->route('admin.criteria.index', ['year' => $category->year])
+        return back()
             ->with('success', "Tahap {$category->name} berhasil diperbarui!");
     }
 
@@ -1800,7 +1800,7 @@ class AdminController extends Controller
             }
         }
 
-        return redirect()->route('admin.criteria.index', ['year' => $year])
+        return back()
             ->with('success', "Butir kriteria [{$criterion->code}] {$criterion->title} berhasil diperbarui!");
     }
 
@@ -1831,7 +1831,7 @@ class AdminController extends Controller
 
         app(QccAssessmentController::class)->recalculateForYear($year);
 
-        return redirect()->route('admin.criteria.index', ['year' => $year])
+        return back()
             ->with('success', "Kriteria {$code} berhasil dihapus.");
     }
 
