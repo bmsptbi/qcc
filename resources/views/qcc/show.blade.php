@@ -2,6 +2,19 @@
 
 @section('title', 'Detail Risalah - ' . $circle->circle_name)
 
+@push('styles')
+<style>
+    @page {
+        margin: 0;
+    }
+    @media print {
+        body {
+            padding: 10mm 12mm !important;
+        }
+    }
+</style>
+@endpush
+
 @section('content')
 @php
     $isJudgeUnlocked = (bool) session('admin_unlocked_judges', false);
@@ -2731,9 +2744,14 @@
 
         const styleEl = doc.createElement('style');
         styleEl.textContent = `
-            @page { size: A4 portrait; margin: 12mm; }
+            @page { size: A4 portrait; margin: 0; }
             * { box-sizing: border-box; }
-            body { font-family: "Plus Jakarta Sans", Arial, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; }
+            body { font-family: "Plus Jakarta Sans", Arial, sans-serif; color: #0f172a; margin: 0; padding: 0 12mm; font-size: 12px; }
+            .print-shell { width: 100%; border-collapse: collapse; }
+            .print-shell > thead > tr > td,
+            .print-shell > tbody > tr > td,
+            .print-shell > tfoot > tr > td { padding: 0; border: 0; vertical-align: top; }
+            .page-margin { height: 12mm; }
             .header { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; margin-bottom: 14px; }
             .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
             .badge { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
@@ -2757,21 +2775,27 @@
         doc.head.appendChild(styleEl);
 
         doc.body.innerHTML = `
-            <div class="header">
-                <div class="meta">
-                    <span class="badge">${escapeSpiderHtml(spiderCircleMeta.code)}</span>
-                    <span class="badge">${escapeSpiderHtml(spiderCircleMeta.department)}</span>
-                    <span class="badge stage">${escapeSpiderHtml(stageBadgeText)}</span>
-                    ${scoreBadgeHtml}
-                </div>
-                <h1>${escapeSpiderHtml(spiderCircleMeta.name)}</h1>
-                <p class="theme">"${escapeSpiderHtml(spiderCircleMeta.theme)}"</p>
-            </div>
-            <div class="chart-wrap">
-                <img id="pdf_spider_img" src="${chartImgSrc}" alt="Spider Chart Kategori Kriteria">
-            </div>
-            <h2 class="section-title">Catatan &amp; Saran Evaluator</h2>
-            ${feedbackRowsHtml}
+            <table class="print-shell">
+                <thead><tr><td><div class="page-margin"></div></td></tr></thead>
+                <tbody><tr><td>
+                    <div class="header">
+                        <div class="meta">
+                            <span class="badge">${escapeSpiderHtml(spiderCircleMeta.code)}</span>
+                            <span class="badge">${escapeSpiderHtml(spiderCircleMeta.department)}</span>
+                            <span class="badge stage">${escapeSpiderHtml(stageBadgeText)}</span>
+                            ${scoreBadgeHtml}
+                        </div>
+                        <h1>${escapeSpiderHtml(spiderCircleMeta.name)}</h1>
+                        <p class="theme">"${escapeSpiderHtml(spiderCircleMeta.theme)}"</p>
+                    </div>
+                    <div class="chart-wrap">
+                        <img id="pdf_spider_img" src="${chartImgSrc}" alt="Spider Chart Kategori Kriteria">
+                    </div>
+                    <h2 class="section-title">Catatan &amp; Saran Evaluator</h2>
+                    ${feedbackRowsHtml}
+                </td></tr></tbody>
+                <tfoot><tr><td><div class="page-margin"></div></td></tr></tfoot>
+            </table>
         `;
 
         const triggerPrint = () => {
