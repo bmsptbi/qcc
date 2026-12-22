@@ -310,12 +310,29 @@
                 </p>
             </div>
 
-            <!-- Nilai Keseluruhan di Header -->
-            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 text-white shadow-xs border border-slate-800 self-start sm:self-auto flex-shrink-0">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Nilai Keseluruhan:</span>
-                <span class="px-2.5 py-0.5 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded shadow-2xs" title="Total Nilai Akhir Keseluruhan Circle">
-                    {{ number_format($circle->final_score ?? $calculatedFinalScore, 4) }}
-                </span>
+            @php
+                $hasAnyAssessedStage = collect($stagesMatrix)->contains(fn ($s) => count($s['judges']) > 0);
+            @endphp
+            <div class="flex items-center gap-2.5 flex-wrap self-start sm:self-auto flex-shrink-0">
+                @if($hasAnyAssessedStage)
+                    <button type="button" onclick="openStageSpiderChartModal('all')"
+                            class="print:hidden px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-bold text-xs transition inline-flex items-center gap-1.5 shadow-2xs"
+                            title="Tampilkan Spider Chart Rata-rata Kategori Kriteria Seluruh Tahap">
+                        <svg class="w-3.5 h-3.5 text-sky-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 12l8-4.5M12 12v9M12 12L4 7.5" />
+                        </svg>
+                        Spider Chart
+                    </button>
+                @endif
+
+                <!-- Nilai Keseluruhan di Header -->
+                <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 text-white shadow-xs border border-slate-800">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300">Nilai Keseluruhan:</span>
+                    <span class="px-2.5 py-0.5 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded shadow-2xs" title="Total Nilai Akhir Keseluruhan Circle">
+                        {{ number_format($circle->final_score ?? $calculatedFinalScore, 4) }}
+                    </span>
+                </div>
             </div>
         </div>
 
@@ -1378,12 +1395,12 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-2xs" title="Akumulasi nilai tertimbang dari tahap awal sampai tahap ini">
+                <div id="spider_modal_cumulative_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-2xs" title="Akumulasi nilai tertimbang dari tahap awal sampai tahap ini">
                     <div class="flex flex-col items-end justify-center">
                         <span class="text-[10px] font-black uppercase tracking-wider text-slate-300 leading-tight whitespace-nowrap">
                             Total Tertimbang:
                         </span>
-                        <span class="text-[9px] font-semibold text-slate-400 leading-none mt-0.5 whitespace-nowrap">
+                        <span id="spider_modal_cumulative_label" class="text-[9px] font-semibold text-slate-400 leading-none mt-0.5 whitespace-nowrap">
                             s/d Tahap Ini
                         </span>
                     </div>
@@ -2291,6 +2308,9 @@
 
     @php
         $stageSpiderPayloads = [];
+        $allGroupedCats = [];
+        $allSpiderFeedbacks = [];
+
         foreach ($stagesMatrix as $sId => $sData) {
             if (count($sData['judges']) === 0) {
                 continue;
@@ -2310,11 +2330,21 @@
                         'codes' => [],
                     ];
                 }
+                if (! isset($allGroupedCats[$catLabel])) {
+                    $allGroupedCats[$catLabel] = [
+                        'label' => $catLabel,
+                        'values' => [],
+                        'codes' => [],
+                    ];
+                }
                 if ($row['stats']['average'] !== null) {
-                    $groupedCats[$catLabel]['values'][] = (float) $row['stats']['average'];
+                    $avgFloat = (float) $row['stats']['average'];
+                    $groupedCats[$catLabel]['values'][] = $avgFloat;
+                    $allGroupedCats[$catLabel]['values'][] = $avgFloat;
                 }
                 if (! empty($crit->code)) {
                     $groupedCats[$catLabel]['codes'][] = $crit->code;
+                    $allGroupedCats[$catLabel]['codes'][] = $crit->code;
                 }
             }
 
@@ -2338,12 +2368,15 @@
                 $strengthText = trim((string) ($fb['strengths'] ?? ''));
                 $improvementText = trim((string) ($fb['improvements'] ?? ''));
                 if ($strengthText !== '' || $improvementText !== '') {
-                    $spiderFeedbacks[] = [
+                    $fbItem = [
+                        'stage_name' => $sData['category']->name,
                         'anon_label' => 'Juri ' . ($idx + 1),
                         'real_name' => $judge->name ?? ('Juri ' . ($idx + 1)),
                         'strengths' => $strengthText,
                         'improvements' => $improvementText,
                     ];
+                    $spiderFeedbacks[] = $fbItem;
+                    $allSpiderFeedbacks[] = $fbItem;
                 }
             }
             foreach (($sData['judge_feedback'] ?? []) as $jId => $fb) {
@@ -2353,16 +2386,20 @@
                 $strengthText = trim((string) ($fb['strengths'] ?? ''));
                 $improvementText = trim((string) ($fb['improvements'] ?? ''));
                 if ($strengthText !== '' || $improvementText !== '') {
-                    $spiderFeedbacks[] = [
+                    $fbItem = [
+                        'stage_name' => $sData['category']->name,
                         'anon_label' => 'Juri Draft',
                         'real_name' => $fb['judge']->name ?? 'Juri Draft',
                         'strengths' => $strengthText,
                         'improvements' => $improvementText,
                     ];
+                    $spiderFeedbacks[] = $fbItem;
+                    $allSpiderFeedbacks[] = $fbItem;
                 }
             }
 
             $stageSpiderPayloads[(string) $sId] = [
+                'is_all_stages' => false,
                 'stage_name' => $sData['category']->name,
                 'weight' => number_format($sData['weight'], 0) . '%',
                 'stage_avg' => $sData['stage_stats']['average'] !== null ? round((float) $sData['stage_stats']['average'], 2) : null,
@@ -2370,6 +2407,31 @@
                 'cumulative_weighted_score' => round((float) ($sData['cumulative_weighted_score'] ?? 0), 2),
                 'items' => $spiderItems,
                 'feedbacks' => $spiderFeedbacks,
+            ];
+        }
+
+        if (count($allGroupedCats) > 0) {
+            $allSpiderItems = [];
+            foreach ($allGroupedCats as $grp) {
+                $vals = $grp['values'];
+                $avg = count($vals) > 0 ? round(array_sum($vals) / count($vals), 2) : null;
+                $allSpiderItems[] = [
+                    'label' => $grp['label'],
+                    'average' => $avg,
+                    'count' => count($grp['codes']) > 0 ? count($grp['codes']) : count($vals),
+                    'codes' => implode(', ', $grp['codes']),
+                ];
+            }
+
+            $stageSpiderPayloads['all'] = [
+                'is_all_stages' => true,
+                'stage_name' => 'Semua Tahap Penilaian',
+                'weight' => 'Semua Tahap',
+                'stage_avg' => null,
+                'stage_contribution' => null,
+                'cumulative_weighted_score' => round((float) ($circle->final_score ?? $calculatedFinalScore), 2),
+                'items' => $allSpiderItems,
+                'feedbacks' => $allSpiderFeedbacks,
             ];
         }
     @endphp
@@ -2385,7 +2447,26 @@
         currentSpiderStageId = String(stageId);
         const badge = document.getElementById('spider_modal_stage_badge');
         if (badge) {
-            badge.textContent = `${payload.stage_name} (Bobot ${payload.weight})`;
+            badge.textContent = payload.is_all_stages
+                ? payload.stage_name
+                : `${payload.stage_name} (Bobot ${payload.weight})`;
+        }
+
+        const finalScoreBox = document.getElementById('spider_modal_final_score_box');
+        if (finalScoreBox) {
+            finalScoreBox.classList.toggle('hidden', !!payload.is_all_stages);
+        }
+
+        const cumulativeLabel = document.getElementById('spider_modal_cumulative_label');
+        if (cumulativeLabel) {
+            cumulativeLabel.textContent = payload.is_all_stages ? 'Seluruh Tahap' : 's/d Tahap Ini';
+        }
+
+        const cumulativeBox = document.getElementById('spider_modal_cumulative_box');
+        if (cumulativeBox) {
+            cumulativeBox.title = payload.is_all_stages
+                ? 'Akumulasi nilai tertimbang seluruh tahap penilaian'
+                : 'Akumulasi nilai tertimbang dari tahap awal sampai tahap ini';
         }
 
         const scoreEl = document.getElementById('spider_modal_final_score');
@@ -2506,12 +2587,18 @@
         }
 
         if (feedbacks.length === 0) {
-            listEl.innerHTML = '<p class="text-xs text-slate-400 italic py-2 text-center">Belum ada catatan atau saran evaluator untuk tahap ini.</p>';
+            const emptyMsg = payload.is_all_stages
+                ? 'Belum ada catatan atau saran evaluator.'
+                : 'Belum ada catatan atau saran evaluator untuk tahap ini.';
+            listEl.innerHTML = `<p class="text-xs text-slate-400 italic py-2 text-center">${emptyMsg}</p>`;
             return;
         }
 
         listEl.innerHTML = feedbacks.map(fb => {
             const judgeName = isJudgeNamesRevealed ? fb.real_name : fb.anon_label;
+            const stageTagHtml = payload.is_all_stages && fb.stage_name
+                ? `<span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 border border-sky-200 font-bold text-[10px]">${escapeSpiderHtml(fb.stage_name)}</span>`
+                : '';
             const strengthsHtml = fb.strengths
                 ? `<div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
                         <span class="block text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 mb-1">1. Kelebihan &amp; Keunggulan (Strengths)</span>
@@ -2527,7 +2614,8 @@
 
             return `
                 <div class="p-3 rounded-xl bg-white border border-slate-200/80 space-y-2">
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center flex-wrap gap-2">
+                        ${stageTagHtml}
                         <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-bold text-[11px]">${escapeSpiderHtml(judgeName)}</span>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -2591,9 +2679,12 @@
         const feedbackRowsHtml = feedbacks.length > 0
             ? feedbacks.map(fb => {
                 const judgeName = isJudgeNamesRevealed ? fb.real_name : fb.anon_label;
+                const stageMeta = payload.is_all_stages && fb.stage_name
+                    ? `<span class="badge stage" style="margin-right: 6px;">${escapeSpiderHtml(fb.stage_name)}</span>`
+                    : '';
                 return `
                     <div class="fb-card">
-                        <div class="fb-judge">${escapeSpiderHtml(judgeName)}</div>
+                        <div class="fb-judge">${stageMeta}${escapeSpiderHtml(judgeName)}</div>
                         <div class="fb-grid">
                             ${fb.strengths ? `<div class="fb-box strength"><div class="fb-label">1. Kelebihan &amp; Keunggulan (Strengths)</div><div class="fb-text">${escapeSpiderHtml(fb.strengths)}</div></div>` : ''}
                             ${fb.improvements ? `<div class="fb-box improve"><div class="fb-label">2. Saran Perbaikan (Opportunities for Improvement)</div><div class="fb-text">${escapeSpiderHtml(fb.improvements)}</div></div>` : ''}
@@ -2601,12 +2692,22 @@
                     </div>
                 `;
             }).join('')
-            : '<p class="empty-note">Belum ada catatan atau saran evaluator untuk tahap ini.</p>';
+            : `<p class="empty-note">${payload.is_all_stages ? 'Belum ada catatan atau saran evaluator.' : 'Belum ada catatan atau saran evaluator untuk tahap ini.'}</p>`;
 
-        const scoreBadgeHtml = isSpiderScoresRevealed && payload.stage_avg !== null
-            ? `<span class="badge score">Nilai Tahap: ${Number(payload.stage_avg).toFixed(2)} / 100</span>` +
-              `<span class="badge score">Total Tertimbang (s/d Tahap Ini): ${Number(payload.cumulative_weighted_score ?? 0).toFixed(2)}</span>`
-            : '';
+        let scoreBadgeHtml = '';
+        if (isSpiderScoresRevealed) {
+            if (payload.is_all_stages) {
+                scoreBadgeHtml = `<span class="badge score">Total Tertimbang (Seluruh Tahap): ${Number(payload.cumulative_weighted_score ?? 0).toFixed(2)}</span>`;
+            } else if (payload.stage_avg !== null) {
+                scoreBadgeHtml =
+                    `<span class="badge score">Nilai Tahap: ${Number(payload.stage_avg).toFixed(2)} / 100</span>` +
+                    `<span class="badge score">Total Tertimbang (s/d Tahap Ini): ${Number(payload.cumulative_weighted_score ?? 0).toFixed(2)}</span>`;
+            }
+        }
+
+        const stageBadgeText = payload.is_all_stages
+            ? payload.stage_name
+            : `${payload.stage_name} (Bobot ${payload.weight})`;
 
         const pdfTitle = buildStagePdfTitle(payload.stage_name);
 
@@ -2649,7 +2750,7 @@
                 <div class="meta">
                     <span class="badge">${escapeSpiderHtml(spiderCircleMeta.code)}</span>
                     <span class="badge">${escapeSpiderHtml(spiderCircleMeta.department)}</span>
-                    <span class="badge stage">${escapeSpiderHtml(payload.stage_name)} (Bobot ${escapeSpiderHtml(payload.weight)})</span>
+                    <span class="badge stage">${escapeSpiderHtml(stageBadgeText)}</span>
                     ${scoreBadgeHtml}
                 </div>
                 <h1>${escapeSpiderHtml(spiderCircleMeta.name)}</h1>
