@@ -1385,26 +1385,28 @@
                 </p>
             </div>
             <div class="flex items-center gap-2.5 flex-shrink-0 ml-auto flex-wrap justify-end">
-                <div id="spider_modal_final_score_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-2xs">
-                    <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 leading-tight whitespace-nowrap">
-                        Nilai Tahap:
-                    </span>
-                    <div class="flex flex-col items-center justify-center">
-                        <span id="spider_modal_final_score" class="px-2.5 py-1 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded-md shadow-2xs tracking-wide leading-none">-</span>
-                        <span id="spider_modal_contribution" class="text-[9px] font-bold text-slate-500 font-mono mt-0.5 leading-none whitespace-nowrap"></span>
+                <div id="spider_modal_scores_container" class="flex items-center gap-2.5 flex-wrap justify-end {{ $isSpiderScoresUnlocked ? '' : 'hidden' }}">
+                    <div id="spider_modal_final_score_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-50 border border-slate-200/90 shadow-2xs">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-slate-500 leading-tight whitespace-nowrap">
+                            Nilai Tahap:
+                        </span>
+                        <div class="flex flex-col items-center justify-center">
+                            <span id="spider_modal_final_score" class="px-2.5 py-1 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded-md shadow-2xs tracking-wide leading-none">-</span>
+                            <span id="spider_modal_contribution" class="text-[9px] font-bold text-slate-500 font-mono mt-0.5 leading-none whitespace-nowrap"></span>
+                        </div>
                     </div>
-                </div>
 
-                <div id="spider_modal_cumulative_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-2xs" title="Akumulasi nilai tertimbang dari tahap awal sampai tahap ini">
-                    <div class="flex flex-col items-end justify-center">
-                        <span class="text-[10px] font-black uppercase tracking-wider text-slate-300 leading-tight whitespace-nowrap">
-                            Total Tertimbang:
-                        </span>
-                        <span id="spider_modal_cumulative_label" class="text-[9px] font-semibold text-slate-400 leading-none mt-0.5 whitespace-nowrap">
-                            s/d Tahap Ini
-                        </span>
+                    <div id="spider_modal_cumulative_box" class="flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-2xs" title="Akumulasi nilai tertimbang dari tahap awal sampai tahap ini">
+                        <div class="flex flex-col items-end justify-center">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-slate-300 leading-tight whitespace-nowrap">
+                                Total Tertimbang:
+                            </span>
+                            <span id="spider_modal_cumulative_label" class="text-[9px] font-semibold text-slate-400 leading-none mt-0.5 whitespace-nowrap">
+                                s/d Tahap Ini
+                            </span>
+                        </div>
+                        <span id="spider_modal_cumulative_score" class="px-2.5 py-1 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded-md shadow-2xs tracking-wide leading-none">-</span>
                     </div>
-                    <span id="spider_modal_cumulative_score" class="px-2.5 py-1 bg-yellow-300 border border-yellow-400 font-mono font-black text-slate-950 text-sm sm:text-base rounded-md shadow-2xs tracking-wide leading-none">-</span>
                 </div>
 
                 <button type="button" onclick="closeStageSpiderChartModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex-shrink-0" aria-label="Tutup Spider Chart">
@@ -2487,8 +2489,16 @@
         }
 
         modal.classList.remove('hidden');
+        updateSpiderModalHeaderScoresVisibility();
         renderStageSpiderChart(payload);
         renderSpiderModalFeedback(payload);
+    }
+
+    function updateSpiderModalHeaderScoresVisibility() {
+        const container = document.getElementById('spider_modal_scores_container');
+        if (container) {
+            container.classList.toggle('hidden', !isSpiderScoresRevealed);
+        }
     }
 
     function closeStageSpiderChartModal() {
@@ -2521,6 +2531,7 @@
 
     function setSpiderScoresState(revealed) {
         isSpiderScoresRevealed = revealed;
+        updateSpiderModalHeaderScoresVisibility();
         const btn = document.getElementById('btn_toggle_spider_scores');
         const icon = document.getElementById('icon_toggle_spider_scores');
         const text = document.getElementById('text_toggle_spider_scores');
